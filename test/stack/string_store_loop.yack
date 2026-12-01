@@ -1,0 +1,20 @@
+
+
+
+import yack/array
+
+fun put (values : string array, text : string) : string array =
+    let val _ = array_set (values, 0, text)
+    in values
+    end
+
+fun loop (values : string array, n : int) : string array =
+    if n <= 0 then values
+    else loop (put (values, "te" ^ int_to_string (n)), n - 1)
+
+fun main () =
+    let val values : string array = array_new ()
+        val _ = array_push (values, "x")
+        val values = loop (values, 1000000)
+        val text = array_take (values, 0)
+    in print_int (string_length (borrow text)) end

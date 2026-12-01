@@ -1,0 +1,9 @@
+
+
+import yack/array
+
+fun main () =
+    let val a : int8 array = array.make (0, 4)
+    in
+        print_int (array.length (borrow a))
+    end

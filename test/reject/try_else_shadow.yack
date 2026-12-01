@@ -1,0 +1,9 @@
+
+
+fun g (x : int) : int result = Ok (x)
+
+fun run (x : int) : int option =
+    let val r : int option = Some (x)
+        val r = g (x)
+        val y = r ?: None
+    in Some (y) end

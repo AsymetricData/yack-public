@@ -1,0 +1,4 @@
+
+import yack/json_fast as json
+
+fun main () = print_string ("import only\n")

@@ -1,0 +1,21 @@
+
+
+datatype ('a, #n) vec = Vec of 'a array
+
+fun from_array (a : 'a array) : ('a, #n) vec option =
+    if array_length (a) = #n then Some (Vec (a)) else None
+
+fun main () =
+    let
+        val some : (int, 3) vec option = from_array (array_make (7, 3))
+        val none : (int, 3) vec option = from_array (array_make (7, 2))
+        val _ =
+            case some of
+                None => 0
+              | Some (Vec values) => array_length (values)
+        val _ =
+            case none of
+                None => 0
+              | Some (Vec values) => array_length (values)
+    in ()
+    end

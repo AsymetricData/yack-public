@@ -1,0 +1,130 @@
+
+
+
+
+import yack/crypto
+import yack/openssl
+import yack/string
+
+
+type score : Copy = { passed : int, total : int }
+
+fun hex_digit (value : int) : string =
+    let val letters = "0123456789abcdef"
+    in string.slice (borrow letters, value, value + 1) end
+
+fun hex (value : &string) : string =
+    let val size = string.length (value)
+        fun loop (index : int, acc : string) : string =
+            if index = size then acc
+            else
+                let val byte = string.char_at_unchecked (value, index)
+                in loop (index + 1, acc ^ hex_digit (byte / 16) ^ hex_digit (byte % 16))
+                end
+    in loop (0, "") end
+
+fun compare (score : score, label : string, left : string, right : string) : score =
+    if left = right then
+        { passed = score.passed + 1, total = score.total + 1 }
+    else
+        let val _ = print_string ("mismatch " ^ label ^ ": " ^ hex (borrow left))
+        in { passed = score.passed, total = score.total + 1 } end
+
+fun check_sha (score : score, label : string, message : &string) : score =
+    case openssl.sha256 (message) of
+        Error (error) =>
+            let val _ = print_string ("openssl error " ^ label ^ ": " ^ error)
+            in { passed = score.passed, total = score.total + 1 } end
+      | Ok (digest) => compare (score, label, digest, crypto.sha256 (message))
+
+fun check_hmac
+        (score : score, label : string, key : &string, message : &string) : score =
+    case openssl.hmac_sha256 (key, message) of
+        Error (error) =>
+            let val _ = print_string ("openssl error " ^ label ^ ": " ^ error)
+            in { passed = score.passed, total = score.total + 1 } end
+      | Ok (digest) =>
+            compare (score, label, digest, crypto.hmac_sha256 (key, message))
+
+fun compare_bool (score : score, label : string, left : bool, right : bool) : score =
+    if left = right then
+        { passed = score.passed + 1, total = score.total + 1 }
+    else
+        let val _ = print_string ("mismatch " ^ label)
+        in { passed = score.passed, total = score.total + 1 } end
+
+fun check_verify
+        (score : score, label : string, key : &string, message : &string,
+         tag : &string) : score =
+    case openssl.hmac_sha256_verify (key, message, tag) of
+        Error (error) =>
+            let val _ = print_string ("openssl error " ^ label ^ ": " ^ error)
+            in { passed = score.passed, total = score.total + 1 } end
+      | Ok (verified) =>
+            compare_bool (score, label, verified,
+                          crypto.hmac_sha256_verify (key, message, tag))
+
+fun check_jwt
+        (score : score, label : string, key : &string, message : &string) : score =
+    case openssl.hmac_sha256_base64url (key, message) of
+        Error (error) =>
+            let val _ = print_string ("openssl error " ^ label ^ ": " ^ error)
+            in { passed = score.passed, total = score.total + 1 } end
+      | Ok (digest) =>
+            compare ( score, label, digest
+                    , crypto.hmac_sha256_base64url (key, message) )
+
+fun run () : score =
+    let val start : score = { passed = 0, total = 0 }
+        val empty = ""
+        val abc = "abc"
+        val a55 = string.repeat (borrow "a", 55)
+        val a56 = string.repeat (borrow "a", 56)
+        val a64 = string.repeat (borrow "a", 64)
+        val a65 = string.repeat (borrow "a", 65)
+        val big = string.repeat (borrow "abcd", 262144)
+        val nul = "a\0z"
+        val longKey = string.repeat (borrow "K", 200)
+        val key64 = string.repeat (borrow "K", 64)
+        val key65 = string.repeat (borrow "K", 65)
+        val s1 = check_sha (start, "sha256-empty", borrow empty)
+        val s2 = check_sha (s1, "sha256-abc", borrow abc)
+        val s3 = check_sha (s2, "sha256-55", borrow a55)
+        val s4 = check_sha (s3, "sha256-56", borrow a56)
+        val s5 = check_sha (s4, "sha256-64", borrow a64)
+        val s6 = check_sha (s5, "sha256-65", borrow a65)
+        val s7 = check_sha (s6, "sha256-1MiB", borrow big)
+        val s8 = check_sha (s7, "sha256-nul", borrow nul)
+        val h1 =
+            check_hmac ( s8, "hmac-jefe", borrow "Jefe"
+                       , borrow "what do ya want for nothing?" )
+        val h2 = check_hmac (h1, "hmac-empty", borrow empty, borrow empty)
+        val h3 = check_hmac (h2, "hmac-long-key", borrow longKey, borrow "msg")
+        val h4 = check_hmac (h3, "hmac-1MiB", borrow "key", borrow big)
+        val h5 = check_hmac (h4, "hmac-nul", borrow nul, borrow nul)
+        val h6 = check_hmac (h5, "hmac-key-64", borrow key64, borrow "msg")
+        val h7 = check_hmac (h6, "hmac-key-65", borrow key65, borrow "msg")
+        val j1 =
+            check_jwt ( h7, "jwt-1"
+                      , borrow "secret"
+                      , borrow "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0" )
+        val j2 = check_jwt (j1, "jwt-2", borrow empty, borrow big)
+        val jefe = "what do ya want for nothing?"
+        val goodTag = crypto.hmac_sha256 (borrow "Jefe", borrow jefe)
+        val v1 =
+            check_verify (j2, "verify-ok", borrow "Jefe", borrow jefe,
+                          borrow goodTag)
+        val v2 =
+            check_verify (v1, "verify-bad", borrow "Jefe", borrow jefe,
+                          borrow "0123456789abcdef0123456789abcdef")
+    in
+        v2
+    end
+
+fun main () =
+    let val score = run ()
+    in
+        print_string
+            ("parity " ^ int_to_string (score.passed) ^ "/" ^
+             int_to_string (score.total))
+    end

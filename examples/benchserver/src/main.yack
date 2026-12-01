@@ -1,0 +1,42 @@
+import web/Request
+import web/Response
+import web/Router
+import web/Server
+import yack/os
+
+fun hello
+    (request : consume Request.t
+    , params : consume (string * string) list
+    ) : Response.t =
+    case Request.query (borrow request, "name") of
+        None => Response.text ("hello world")
+      | Some (name) => Response.text ("hello " ^ name)
+
+
+
+fun configured_port () : int =
+    val text = os.getenv_or ("YACK_HTTP_PORT", "18080")
+    in
+        case string_to_int (&text) of
+            Some value =>
+                if value < 1 then 18080
+                else if value > 65535 then 18080
+                else value
+          | None => 18080
+    end
+
+
+
+
+fun main () =
+    val result =
+        Router.new ()
+        |> Router.get ("/", hello)
+        |> Server.run
+               ( Server.reuse_port (Server.config (configured_port ()), true)
+               )
+    in
+        case result of
+            Ok (_) => ()
+          | Error (message) => print_string (message)
+    end

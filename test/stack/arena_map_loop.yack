@@ -1,0 +1,17 @@
+
+
+
+
+fun work (i : int) : int =
+    arena
+        val values : int map = map_new ()
+        val _ = map_set (values, "k", i)
+    in map_length (values)
+    end
+
+fun round (i, total) =
+    if i >= 200000 then total
+    else round (i + 1, total + work (i))
+
+fun main () =
+    print_int (round (0, 0))

@@ -1,0 +1,21 @@
+
+
+
+
+
+fun work (i : int) : int =
+    arena
+        val tags : string array = array_new ()
+        val _ = array_push (tags, "a")
+        val _ = array_push (tags, "b")
+        val _ = array_push (tags, "c")
+        val _ = array_push (tags, "d")
+    in array_length_borrow (borrow tags)
+    end
+
+fun round (i, total) =
+    if i >= 200000 then total
+    else round (i + 1, total + work (i))
+
+fun main () =
+    print_int (round (0, 0))

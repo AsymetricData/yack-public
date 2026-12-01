@@ -1,0 +1,19 @@
+
+
+
+
+import yack/bytes
+
+fun loop (i : int, total : int) : int =
+    if i <= 0 then total
+    else
+        let val size = arena
+                           val buffer = bytes.from_string
+                                            (borrow "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef01234567")
+                       in array_length (buffer)
+                       end
+        in
+            loop (i - 1, total + size)
+        end
+
+fun main () = print_int (loop (1000000, 0))

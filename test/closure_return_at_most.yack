@@ -1,0 +1,10 @@
+
+
+
+fun make (name : string) : @(unit -> unit) =
+    u => print_string (name)
+
+fun main () =
+    let val f = make (string_copy (borrow "never"))
+    in print_int (0)
+    end

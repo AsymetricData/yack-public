@@ -1,0 +1,32 @@
+
+
+
+import yack/fs
+import yack/thread
+
+fun count_fds () : int =
+    case fs.list_dir (borrow "/proc/self/fd") of
+        Ok (entries) => list_length (entries)
+      | Error (_) => -1
+
+fun tick (n : int) : unit =
+    if n < 0 then print_string ("negative") else ()
+
+fun loop (i : int) : unit =
+    if i <= 0 then ()
+    else
+        let val n = i
+            val t = thread.spawn (u => tick (n))
+            val _ = thread.join (t)
+        in
+            loop (i - 1)
+        end
+
+fun main () =
+    let
+        val before = count_fds ()
+        val _ = loop (50)
+        val after = count_fds ()
+    in
+        print_int (after - before)
+    end

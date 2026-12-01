@@ -1,0 +1,12 @@
+
+
+
+type once = !(int -> int)
+
+fun main () =
+    let
+        val n = 1
+        val xs : once list = [x => x + n]
+    in
+        print_int (0)
+    end

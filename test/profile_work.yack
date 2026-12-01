@@ -1,0 +1,14 @@
+
+
+fun busy (n : int, fuel : int) : int =
+    if fuel <= 0 then n else busy (n + 1, fuel - 1)
+
+fun helper (n : int) : int = busy (n, 2000000) + 1
+
+fun main () =
+    let val a = helper (0)
+        val b = helper (1)
+        val c = helper (2)
+    in
+        print_int (a + b + c)
+    end

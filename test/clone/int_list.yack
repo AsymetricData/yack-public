@@ -1,0 +1,5 @@
+fun main () =
+    let val a = Cons ((1, Cons ((2, Cons ((3, Nil))))))
+        val b = clone (&a)
+    in print_int (list_length (a) + list_length (b))
+    end

@@ -1,0 +1,25 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+fun survived (n : int) : int =
+    let val kept = arena
+                       val text = "n=" ^ int_to_string (n)
+                   in text end
+        val after = "x" ^ int_to_string (n)
+    in string_length (borrow kept) + string_length (borrow after) end
+
+fun walk (i : int, total : int) : int =
+    if i >= 100000 then total
+    else walk (i + 1, total + survived (i))
+
+fun main () = print_int (walk (0, 0))

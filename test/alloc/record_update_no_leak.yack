@@ -1,0 +1,25 @@
+
+
+
+
+
+
+type item = { id : int, label : string }
+
+fun drop (i : int, value : item) : item =
+    if i = 0 then value
+    else
+        let
+            val label = "v" ^ int_to_string (i)
+        in drop (i - 1, { value with label = label })
+        end
+
+fun read (i : int, value : item) : item =
+    if i = 0 then value
+    else read (i - 1, { value with label = value.label ^ "!" })
+
+fun main () : unit =
+    let
+        val a = drop (100000, { id = 0, label = "start" })
+        val b = read (100000, { id = 0, label = "start" })
+    in print_int (a.id + b.id) end

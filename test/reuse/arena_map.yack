@@ -1,0 +1,14 @@
+
+import yack/list
+
+fun inc (value : int) : int = value + 1
+
+fun main () =
+    let val total =
+        arena
+            val values = list.range (0, 100000)
+            val mapped = list.map (values, inc)
+        in list.length (&mapped)
+        end
+    in print_int (total)
+    end

@@ -1,0 +1,12 @@
+
+
+datatype ('a, #n) vec = Vec of 'a array
+
+fun len (v : ('a, #n) vec) : int = #n
+
+fun main () =
+    let
+        val a : (int, 3) vec = Vec (array_make (7, 3))
+        val b : (int, 4) vec = Vec (array_make (8, 4))
+    in print_int (len (a) + len (b))
+    end

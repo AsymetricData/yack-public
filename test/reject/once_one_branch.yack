@@ -1,0 +1,6 @@
+
+
+fun one_branch (b : bool, f : !(unit -> int)) : int =
+    if b then f (()) else 0
+
+fun main () = print_int (one_branch (true, x => 1))

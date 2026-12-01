@@ -1,0 +1,7 @@
+
+import fixtures/Protocol
+
+fun check (text : borrow string) : Protocol.t =
+    let val value = string_to_int (text)?
+    in value
+    end

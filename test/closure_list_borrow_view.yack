@@ -1,0 +1,23 @@
+
+
+
+
+fun count (values : &'a list) : int =
+    case values of
+        Nil => 0
+      | Cons (_, rest) => 1 + count (rest)
+
+fun run_all (values : !(unit -> int) list) : int =
+    case values of
+        Nil => 0
+      | Cons (f, rest) => f (()) + run_all (rest)
+
+fun store (f : !(unit -> int)) : int =
+    let
+        val values = [f]
+        val n = count (&values)
+    in
+        n + run_all (values)
+    end
+
+fun main () = print_int (store (u => 1))

@@ -1,0 +1,113 @@
+======================================
+String interpolation
+======================================
+
+fun main () : unit = print_string ("a ${x} b ${n + 1}")
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (type
+      (primitive_type))
+    (expression
+      (postfix_expression
+        (primary_expression
+          (identifier))
+        (arguments
+          (expression
+            (postfix_expression
+              (primary_expression
+                (string
+                  (interpolation
+                    (expression
+                      (postfix_expression
+                        (primary_expression
+                          (identifier)))))
+                  (interpolation
+                    (expression
+                      (binary_expression
+                        (expression
+                          (postfix_expression
+                            (primary_expression
+                              (identifier))))
+                        (expression
+                          (postfix_expression
+                            (primary_expression
+                              (integer))))))))))))))))
+
+======================================
+Interpolation code may contain braces and strings
+======================================
+
+fun main () : unit = print_string ("${ {f = 1}.f } ${sprintf ("%s", x)}")
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (type
+      (primitive_type))
+    (expression
+      (postfix_expression
+        (primary_expression
+          (identifier))
+        (arguments
+          (expression
+            (postfix_expression
+              (primary_expression
+                (string
+                  (interpolation
+                    (expression
+                      (postfix_expression
+                        (primary_expression
+                          (record_expression
+                            (record_field
+                              (identifier)
+                              (expression
+                                (postfix_expression
+                                  (primary_expression
+                                    (integer)))))))
+                        (identifier))))
+                  (interpolation
+                    (expression
+                      (postfix_expression
+                        (primary_expression
+                          (identifier))
+                        (arguments
+                          (expression
+                            (postfix_expression
+                              (primary_expression
+                                (string))))
+                          (expression
+                            (postfix_expression
+                              (primary_expression
+                                (identifier)))))))))))))))))
+
+======================================
+Escaped dollar is plain text
+======================================
+
+fun main () : unit = print_string ("cost: \$5 and $5")
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (type
+      (primitive_type))
+    (expression
+      (postfix_expression
+        (primary_expression
+          (identifier))
+        (arguments
+          (expression
+            (postfix_expression
+              (primary_expression
+                (string)))))))))

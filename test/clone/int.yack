@@ -1,0 +1,5 @@
+fun main () =
+    let val a = 41
+        val b = clone (&a)
+    in print_int (a + b)
+    end

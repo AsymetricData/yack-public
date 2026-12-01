@@ -1,0 +1,4 @@
+
+fun f () : int = #m
+
+fun main () = print_int (f ())

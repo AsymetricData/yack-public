@@ -1,0 +1,7 @@
+
+
+fun call_plain (g : unit -> int) : int = g (())
+
+fun pass_once (f : !(unit -> int)) : int = call_plain (f)
+
+fun main () = print_int (pass_once (x => 1))

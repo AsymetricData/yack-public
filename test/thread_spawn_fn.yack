@@ -1,0 +1,13 @@
+
+
+import yack/thread
+
+fun worker (u : unit) : unit =
+    print_string ("worker")
+
+fun main () =
+    let val t = thread.spawn (worker)
+        val _ = thread.join (t)
+    in
+        ()
+    end

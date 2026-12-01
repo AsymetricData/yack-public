@@ -1,0 +1,9 @@
+
+
+import yack/thread
+
+fun main () =
+    let val t = thread.spawn (u => ())
+    in
+        ()
+    end

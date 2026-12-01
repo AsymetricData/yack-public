@@ -1,0 +1,36 @@
+
+
+
+import yack/channel
+import yack/fs
+import yack/list
+
+fun count_fds () : int =
+    case fs.list_dir (borrow "/proc/self/fd") of
+        Ok entries => list.length (&entries)
+      | Error _ => -1
+
+fun turn (i : int) : unit =
+    if i <= 0 then ()
+    else
+        case channel.create (2) of
+            Error message => print_string (message)
+          | Ok (tx, rx) =>
+                let
+                    val _ = channel.send (&tx, "payload" ^ int_to_string (i))
+                    val received = channel.recv (&rx)
+                    val _ = channel.close_sender (tx)
+                    val _ = channel.close_receiver (rx)
+                in
+                    case received of
+                        None => ()
+                      | Some _ => ()
+                end
+
+fun main () =
+    let
+        val before = count_fds ()
+        val _ = turn (50)
+        val after = count_fds ()
+    in print_int (after - before)
+    end

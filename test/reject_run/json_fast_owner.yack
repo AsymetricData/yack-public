@@ -1,0 +1,25 @@
+
+
+import yack/json_fast as json
+import yack/bytes
+
+fun main () =
+    let val first = bytes.from_string (borrow "{}")
+        val second = bytes.from_string (borrow "{}")
+    in
+        case json.parse (first, 2) of
+            Error (message) => print_string (message)
+          | Ok (document) =>
+                let val node = json.root (borrow document)
+                    val _ = json.close (document)
+                in
+                    case json.parse (second, 2) of
+                        Error (message) => print_string (message)
+                      | Ok (other) =>
+                            let val _ = json.kind (borrow other, node)
+                                val _ = json.close (other)
+                            in
+                                ()
+                            end
+                end
+    end

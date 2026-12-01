@@ -1,0 +1,7 @@
+
+
+fun run_a (f : !(unit -> int)) : int = f (())
+
+fun both (f : !(unit -> int)) : int = run_a (f) + run_a (f)
+
+fun main () = print_int (both (x => 1))

@@ -1,0 +1,19 @@
+import yack/map
+
+
+
+
+fun spin (values : &(int map), remaining : int, total : int) : int =
+    if remaining <= 0 then total
+    else
+        let val keys = map.keys (values)
+        in spin (values, remaining - 1, total + array_length (keys))
+        end
+
+fun main () =
+    let val values : int map = map_new ()
+        val _ = map_set (values, "a", 1)
+        val _ = map_set (values, "b", 2)
+        val _ = map_set (values, "c", 3)
+    in print_int (spin (&values, 1000, 0))
+    end

@@ -1,0 +1,44 @@
+
+
+
+import alpage/Alpage
+import alpage/Ctx
+import alpage/Reply
+import alpage/Request
+import alpage/Response
+import yack/io
+import yack/os
+import yack/string
+
+fun home (ctx : Ctx.t, request : consume Request.t) : Reply.t =
+    Reply.ok (Response.text ("hello"))
+
+fun application () : Alpage.t =
+    Alpage.new ()
+    |> Alpage.get ("/", home)
+
+fun configured_port () : int =
+    let val text = os.getenv_or ("YACK_ALPAGE_WORKERS_PORT", "18095")
+    in
+        case string_to_int (borrow text) of
+            Some value => value
+          | None => 18095
+    end
+
+fun configured_workers () : int =
+    let val text = os.getenv_or ("YACK_ALPAGE_WORKERS", "2")
+    in
+        case string_to_int (borrow text) of
+            Some value => if value < 1 then 1 else value
+          | None => 2
+    end
+
+fun main () =
+    let val settings =
+            Alpage.workers (Alpage.config (configured_port ()),
+                            configured_workers ())
+    in
+        case Alpage.run_with (application, settings) of
+            Ok _ => ()
+          | Error message => io.print_line (borrow message)
+    end

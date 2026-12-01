@@ -1,0 +1,24 @@
+
+
+
+
+
+fun fill (xs : int array, first : int, to : int) : int array =
+    if first >= to then xs
+    else
+        let val _ = array_push (xs, first)
+        in fill (xs, first + 1, to)
+        end
+
+fun total (xs : int array, i : int, n : int, acc : int64) : int64 =
+    if i >= n then acc
+    else
+        let val current = array_get (xs, i)
+        in total (xs, i + 1, n, acc + int_to_int64 (current))
+        end
+
+fun main () =
+    let val n = 5000000
+        val values = fill (array_new (), 0, n)
+    in print_int64 (total (values, 0, n, 0))
+    end

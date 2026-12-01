@@ -1,0 +1,24 @@
+
+
+
+
+fun build (n : int, acc : int list) : int list =
+    if n <= 0 then acc else build (n - 1, n :: acc)
+
+fun total (xs : int list, acc : int64) : int64 =
+    case xs of
+      [] => acc
+    | x :: rest => total (rest, acc + int_to_int64 (x))
+
+fun nested (n : int) : int64 =
+    let val big = build (n, [])
+        val inner =
+            let val tmp = build (n, [])
+            in total (tmp, 0)
+            end
+        val after = build (n, [])
+    in total (big, 0) + inner + total (after, 0)
+    end
+
+fun main () =
+    print_int64 (nested (2500000))

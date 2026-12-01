@@ -1,0 +1,13 @@
+import yack/list
+
+fun positive_int (text : string) : int option =
+    case string_to_int (borrow text) of
+        Some value => if value > 0 then Some (value) else None
+      | None => None
+
+fun main () =
+    val values = Cons (("12", Cons (("-3", Cons (("7", Nil))))))
+    val numbers = list.filter_map (values, positive_int)
+    val total = list.foldl (numbers, 0, (acc, x) => acc + x)
+    in print_int (total)
+    end

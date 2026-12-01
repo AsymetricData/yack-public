@@ -1,0 +1,34 @@
+import alpage/AppError
+import alpage/Response
+
+datatype t =
+    Respond of Response.t
+  | Reject of AppError.t
+  | Defer of !(unit -> Response.t)
+
+fun ok (response : Response.t) : t =
+    Respond (response)
+
+fun fail (error : AppError.t) : t =
+    Reject (error)
+
+(* Protocol used by `?` in a function declared `: Reply.t`.
+   - `None` exits with 404 (not found);
+   - `Error message` exits with 500 (internal server error). *)
+fun try_none () : t =
+    Reject (AppError.not_found ())
+
+fun try_error (message : string) : t =
+    Reject (AppError.internal (message))
+
+(* Response computed later, in a pool worker.
+   - `task` : closure consumed by the worker; it returns the final response.
+   Only `alpage/Async` moves it; other servers run it in place. *)
+fun defer (task : !(unit -> Response.t)) : t =
+    Defer (task)
+
+fun to_response (reply : t) : Response.t =
+    case reply of
+        Respond response => response
+      | Reject error => AppError.to_response (error)
+      | Defer task => task (())

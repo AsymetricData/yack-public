@@ -1,0 +1,8 @@
+
+
+fun run_once (f : !(unit -> string)) : string = f (())
+
+fun main () =
+    let val p = "hi"
+    in print_string (run_once (u => p ^ "!"))
+    end

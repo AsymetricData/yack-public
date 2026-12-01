@@ -1,0 +1,148 @@
+
+
+
+
+import yack/array
+import yack/fs
+import yack/net
+
+
+
+
+fun check_accept (listener : borrow net.listener, port : int) : string =
+    case net.connect_loopback (port, borrow "test.connect") of
+        Error (message) => message
+      | Ok (client) =>
+            case net.accept (listener, borrow "test.accept") of
+                Error (message) =>
+                    let val _ = net.close (client)
+                    in message
+                    end
+              | Ok (server) =>
+                    let val _ = net.close (server)
+                        val _ = net.close (client)
+                    in "ok"
+                    end
+
+
+
+
+
+fun check_poll (listener : borrow net.listener, port : int) : string =
+    case net.poller_create (borrow "test.poller_create") of
+        Error (message) => message
+      | Ok (poller) =>
+            case net.connect_loopback (port, borrow "test.connect") of
+                Error (message) =>
+                    let val _ = net.close_poller (poller)
+                    in message
+                    end
+              | Ok (client) =>
+                    let val added =
+                            net.watch_token_fd
+                                (net.poller_fd (borrow poller),
+                                 net.listener_fd (listener), 1, 3)
+                        val modified =
+                            net.modify_token_fd
+                                (net.poller_fd (borrow poller),
+                                 net.listener_fd (listener), 1, 3)
+                        val fds : int32 array = array_make (0, 4)
+                        val events : int32 array = array_make (0, 4)
+                        val ready =
+                            if added <> 0 then (Error ("add failed"), fds, events)
+                            else if modified <> 0 then
+                                (Error ("modify failed"), fds, events)
+                            else
+                                net.wait_fd
+                                    (net.poller_fd (borrow poller),
+                                     fds, events, 1, 1000,
+                                     borrow "test.wait")
+                    in
+                        let val _ = net.close (client)
+                            val _ = net.close_poller (poller)
+                        in
+                            case ready of
+                                (Error (message), _, _) => message
+                              | (Ok (count), fds, _) =>
+                                    if count <> 1 then "no event"
+                                    else
+                                        let val token =
+                                                array.get_int (borrow fds, 0)
+                                        in
+                                            if token <> 3 then "bad token"
+                                            else
+
+
+
+                                                case net.accept
+                                                         (listener,
+                                                          borrow "test.accept") of
+                                                    Error (message) => message
+                                                  | Ok (pending) =>
+                                                        let val _ =
+                                                                net.close (pending)
+                                                        in "ok"
+                                                        end
+                                        end
+                        end
+                    end
+
+
+
+
+fun check_io (listener : borrow net.listener, port : int) : string =
+    case net.connect_loopback (port, borrow "test.connect") of
+        Error (message) => message
+      | Ok (client) =>
+            case net.accept (listener, borrow "test.accept") of
+                Error (message) =>
+                    let val _ = net.close (client)
+                    in message
+                    end
+              | Ok (server) =>
+                    let val client_fd = net.connection_fd (borrow client)
+                        val server_fd = net.connection_fd (borrow server)
+                        val _ = net.nodelay_fd (client_fd)
+                        val sent =
+                            net.send_string_fd
+                                (client_fd, borrow "hello", 0, 5)
+                        val buffer : int8 array = array_make (0, 8)
+                        val (received, buffer) =
+                            net.recv_into_fd (server_fd, buffer, 0, 5)
+                        val kept = array.length (borrow buffer)
+                        val _ = net.close (server)
+                        val _ = net.close (client)
+                    in
+                        if sent <> 5 then "send"
+                        else if received <> 5 then "recv"
+                        else if kept <> 8 then "buffer"
+                        else "ok"
+                    end
+
+
+fun count_fds () : int =
+    case fs.list_dir (borrow "/proc/self/fd") of
+        Ok (entries) => list_length (entries)
+      | Error (_) => -1
+
+fun main () =
+    let val before = count_fds ()
+    in
+        case net.listen (0, false, 16, borrow "test.listen") of
+            Error (message) => print_string (message)
+          | Ok (listener) =>
+                let val port =
+                        net.local_port_fd (net.listener_fd (borrow listener))
+                    val accepted = check_accept (borrow listener, port)
+                    val polled = check_poll (borrow listener, port)
+                    val exchanged = check_io (borrow listener, port)
+                    val _ = net.close_listener (listener)
+                    val after = count_fds ()
+                in
+                    let val outcome =
+                            accepted ^ " " ^ polled ^ " " ^ exchanged ^ " " ^
+                            int_to_string (after - before)
+                    in print_string (outcome)
+                    end
+                end
+    end

@@ -1,0 +1,16 @@
+datatype #n fin : Copy = Fin of int
+
+(* Entier brut de l'indice. *)
+fun to_int (index : #n fin) : int =
+    case index of Fin value => value
+
+(* Vérifie un entier contre une taille. Seul constructeur public :
+   - `index` : indice candidat ;
+   - `size` : taille du vecteur (`#n` au site d'appel) ;
+   - rend `Some` si `0 <= index < size`, `None` sinon. *)
+fun check (index : int, size : int) : #n fin option =
+    if index >= 0 andalso index < size then Some (Fin (index)) else None
+
+(* Un indice de `#n` reste valide pour `#n + 1`. *)
+fun widen (index : #n fin) : (#n + 1) fin =
+    case index of Fin value => Fin (value)

@@ -1,0 +1,17 @@
+
+
+
+
+
+
+
+type pair = { text : string, n : int }
+
+fun pick (p : pair) : int =
+    let val text = borrow p.text
+        val n = p.n
+        val len = string_length (text)
+    in len + n end
+
+fun main () : unit =
+    print_int (pick ({ text = "abc" ^ "", n = 4 }))

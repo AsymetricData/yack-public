@@ -1,0 +1,10 @@
+
+
+
+import yack/array
+
+fun main () =
+    let val a = array.make (0, 3)
+    in
+        print_int (array.length (borrow a))
+    end

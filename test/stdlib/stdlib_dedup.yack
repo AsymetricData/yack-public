@@ -1,0 +1,122 @@
+import yack/fmt
+import yack/list
+import yack/string
+
+
+
+
+
+
+
+
+
+
+
+
+fun build (count : int, acc : int list) : int list =
+    if count <= 0 then acc else build (count - 1, count :: acc)
+
+
+fun ints_from (values : &int list, acc : string list) : string list =
+    case values of
+        [] => list.reverse (acc)
+      | value :: rest => ints_from (rest, int_to_string (value) :: acc)
+
+
+fun render (values : int list) : string =
+    let
+        val parts = ints_from (&values, [])
+        val text = "[" ^ string.join (parts, " ") ^ "]"
+        val _ = list.discard_list (values)
+    in text
+    end
+
+fun is_empty (values : int list) : bool =
+    case values of
+        [] => true
+      | _ :: _ => false
+
+
+fun same (left : int list, right : int list) : bool =
+    case left of
+        [] => is_empty (right)
+      | x :: rest_left => same_tail (x, rest_left, right)
+
+fun same_tail (x : int, rest_left : int list, right : int list) : bool =
+    case right of
+        [] => false
+      | y :: rest_right =>
+            if x = y then same (rest_left, rest_right) else false
+
+
+
+fun stats (values : &int list, count : int, total : int) : (int * int) =
+    case values of
+        [] => (count, total)
+      | value :: rest => stats (rest, count + 1, total + value)
+
+
+fun compare (label : string, left : int list, right : int list) : unit =
+    val left_text = render (left)
+    val right_text = render (right)
+    val mark = if left_text = right_text then " = " else " <> "
+    in print_string (label ^ " " ^ left_text ^ mark ^ right_text)
+    end
+
+fun main () =
+    val _ = print_string ("empty " ^ render (string.reverse_list ([])))
+    val _ = print_string ("one " ^ render (string.reverse_list ([7])))
+    val _ = print_string ("three " ^ render (string.reverse_list ([1, 2, 3])))
+
+
+    val _ =
+        print_string
+            ("into " ^
+             render (string.reverse_list_into ([1, 2, 3], [9])))
+    val _ =
+        compare
+            ("into-list"
+            , string.reverse_list_into ([1, 2, 3], [9])
+            , list.reverse_into ([1, 2, 3], [9]))
+    val _ =
+        compare
+            ("small"
+            , string.reverse_list (build (5, []))
+            , list.reverse (build (5, [])))
+    val _ =
+        compare
+            ("roundtrip"
+            , string.reverse_list (string.reverse_list (build (5, [])))
+            , build (5, []))
+
+
+
+
+    val big_reversed = string.reverse_list (build (50000, []))
+    val (big_count, big_sum) = stats (&big_reversed, 0, 0)
+    val big_same =
+        same
+            ( string.reverse_list (build (50000, []))
+            , list.reverse (build (50000, []))
+            )
+    val _ =
+        print_string
+            ("big " ^ int_to_string (big_count) ^ " " ^
+             int_to_string (big_sum) ^ " " ^
+             (if big_same then "same" else "different"))
+    val _ = list.discard_list (big_reversed)
+
+
+    val _ = print_string (fmt.join (["alpha", "beta", "gamma"], ","))
+    val _ = print_string (string.join (["alpha", "beta", "gamma"], ","))
+    val _ =
+        print_string
+            ("empty [" ^ fmt.join ([], ",") ^ "] one [" ^
+             fmt.join (["solo"], ",") ^ "]")
+    val fmt_words = fmt.join (["a", "b"], "-")
+    val string_words = string.join (["a", "b"], "-")
+    in
+        print_string
+            (if fmt_words = string_words then "join same"
+             else "join different")
+    end

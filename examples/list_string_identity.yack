@@ -1,0 +1,10 @@
+import yack/list
+
+fun same_string (s : string) : string = s
+
+fun main () =
+    val values = Cons (("ab", Cons (("c", Nil))))
+    val same = list.map (values, same_string)
+    val count = list.length (&same)
+    in print_int (count)
+    end

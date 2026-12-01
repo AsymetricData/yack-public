@@ -1,0 +1,26 @@
+import yack/array
+
+fun fill (a : int array, n : int) : int array =
+    if n = 0 then a else fill (array.push (a, n), n - 1)
+
+fun main () =
+    let val a : int array = array.make (0, 0)
+        val a = fill (a, 1000)
+        val cap1 = array.capacity (borrow a)
+        val a = array.shrink (a)
+        val cap2 = array.capacity (borrow a)
+        val a = array.shrink_to (a, 0)
+        val cap3 = array.capacity (borrow a)
+        val a = array.reserve (a, 2048)
+        val cap4 = array.capacity (borrow a)
+        val a = array.shrink (a)
+        val cap5 = array.capacity (borrow a)
+        val sum = array.sum_int (borrow a)
+        val _ = print_int (cap1)
+        val _ = print_int (cap2)
+        val _ = print_int (cap3)
+        val _ = print_int (cap4)
+        val _ = print_int (cap5)
+        val _ = print_int (sum)
+    in ()
+    end

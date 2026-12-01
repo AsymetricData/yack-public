@@ -1,0 +1,24 @@
+
+
+import yack/string
+
+fun main () =
+    let
+        val special = "a\"b\\c\nd\te\rf\0g$h\${i}"
+        val quoted = string.quote (&special)
+        val plain = string.quote (&"bob")
+        val empty = string.quote (&"")
+        val nul = "\0"
+        val quotedNul = string.quote (&nul)
+        val big = string.repeat (&"ab\n", 1000000)
+        val quotedBig = string.quote (&big)
+        val bigLength = string.length (&quotedBig)
+    in
+        let val _ = print_string (quoted)
+            val _ = print_string (plain)
+            val _ = print_string (empty)
+            val _ = print_int (string.length (&quotedNul))
+        in
+            print_int (bigLength)
+        end
+    end

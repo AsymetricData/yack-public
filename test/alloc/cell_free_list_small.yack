@@ -1,0 +1,46 @@
+
+
+
+
+datatype ilist = Empty | Link of int * ilist
+
+datatype tree = Leaf | Node of tree * int * tree
+
+datatype slot = Vacant | Full of { key : int, count : int }
+
+fun build_list (k : int, acc : ilist) : ilist =
+    if k = 0 then acc else build_list (k - 1, Link ((k, acc)))
+
+fun sum_list (l : ilist) : int =
+    case l of
+      Empty => 0
+    | Link (value, rest) => value + sum_list (rest)
+
+fun make_tree (v : int) : tree =
+    Node ((Node ((Leaf, v + 1, Leaf)), v, Node ((Leaf, v + 2, Leaf))))
+
+fun sum_tree (t : tree) : int =
+    case t of
+      Leaf => 0
+    | Node (left, value, right) => sum_tree (left) + value + sum_tree (right)
+
+fun make_slot (i : int) : slot = Full ({ key = i, count = i % 7 })
+
+fun slot_total (s : slot) : int =
+    case s of
+      Vacant => 0
+    | Full ({ key = key, count = count }) => key + count
+
+fun step (i : int, total : int) : int =
+    let val k = i % 4 + 1
+        val list_part = sum_list (build_list (k, Empty))
+        val tree_part = sum_tree (make_tree (i))
+        val slot_part = slot_total (make_slot (i))
+    in (total + list_part + tree_part + slot_part) % 1000000007
+    end
+
+fun run (i : int, n : int, total : int) : int =
+    if i = n then total else run (i + 1, n, step (i, total))
+
+fun main () =
+    print_int (run (0, 2000, 0))

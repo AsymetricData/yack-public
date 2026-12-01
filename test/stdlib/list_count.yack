@@ -1,0 +1,42 @@
+import yack/list
+
+
+
+
+
+
+
+
+
+
+
+fun show_count (label : string, count : int) : unit =
+    print_string (label ^ " " ^ int_to_string (count))
+
+
+
+fun build_from (n : int, acc : int list) : int list =
+    if n = 0 then acc else build_from (n - 1, ((n - 1) % 7 - 3) :: acc)
+
+fun main () =
+    let
+        val empty : int list = []
+        val absent = [1, 2, 3]
+        val several = [1, 2, 1, 3, 1]
+        val negatives = [-1, -2, -1, 0, -1]
+        val extremes = [-2147483648, 2147483647, -2147483648]
+        val big = build_from (100000, [])
+        val _ = show_count ("empty", list.count_int (&empty, 3))
+        val _ = show_count ("absent", list.count_int (&absent, 9))
+        val _ = show_count ("several", list.count_int (&several, 1))
+        val _ = show_count ("negatives", list.count_int (&negatives, -1))
+        val _ = show_count ("extremes", list.count_int (&extremes, -2147483648))
+        val _ = show_count ("big-min", list.count_int (&big, -3))
+        val _ = show_count ("big-max", list.count_int (&big, 3))
+        val _ = show_count ("big-absent", list.count_int (&big, 7))
+        val _ = show_count ("reuse-count", list.count_int (&several, 1))
+        val order = [2147483647, 1, -1]
+        val _ = show_count ("sum-order", list.sum_int (&order))
+    in
+        show_count ("reuse-sum", list.sum_int (&several))
+    end

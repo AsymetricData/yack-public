@@ -1,0 +1,22 @@
+
+
+
+
+
+fun show (label : string, text : borrow string) : unit =
+    case string_to_float (text) of
+        None => print_string (label ^ " -> None")
+      | Some (value) => print_string (label ^ " -> " ^ float_to_string (value))
+
+fun main () =
+    let
+        val short = "1.5"
+        val long = "1.00000000000000000000000000000000000000000000000000000000000000000000"
+        val exact = "0.1"
+        val longExact = "0.00000000000000000000000000000000000000000000000000000000000000000000"
+        val _ = show ("short", borrow short)
+        val _ = show ("long", borrow long)
+        val _ = show ("exact", borrow exact)
+    in
+        show ("longExact", borrow longExact)
+    end

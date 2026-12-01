@@ -1,0 +1,126 @@
+
+
+
+
+fun step1 (n : int) : int result =
+    if n > 0 then Ok (n + 1) else Error ("step1")
+
+fun step2 (n : int) : int result =
+    if n > 10 then Ok (n * 2) else Error ("step2-bad")
+
+fun step3 (n : int) : int result =
+    if n > 0 then Ok (n - 1) else Error ("step3")
+
+fun parse (s : string) : int result =
+    case string_to_int (borrow s) of
+        Some (n) => Ok (n)
+      | None => Error ("bad-number")
+
+
+fun chain_ok (n : int) : int result =
+    let val a = step1 (n)?
+        val b = step2 (a)?
+        val c = step3 (b)?
+    in Ok (c)
+    end
+
+
+
+fun chain_fail (n : int) : int result =
+    let val a = step1 (n)?
+        val b = step2 (a)?
+        val _ = print_string ("unreachable")
+        val c = step3 (b)?
+    in Ok (c)
+    end
+
+
+fun pair () : (int * int) result = Ok ((3, 4))
+
+fun use_pair () : int result =
+    let val (a, b) = pair ()?
+    in Ok (a * b)
+    end
+
+
+fun check_unit () : unit result = Ok (())
+
+fun use_unit () : unit result =
+    let val _ = check_unit ()?
+    in Ok (())
+    end
+
+
+fun use_annotation (s : string) : int result =
+    let val n : int = parse (s)?
+    in Ok (n + 1)
+    end
+
+
+fun in_if (flag : bool, n : int) : int result =
+    if flag then
+        let val a = step1 (n)?
+        in Ok (a)
+        end
+    else Error ("no-flag")
+
+fun in_case (n : int) : int result =
+    case n of
+        0 => Error ("zero")
+      | _ =>
+            let val a = step3 (n)?
+            in Ok (a)
+            end
+
+
+fun use_pipe (s : string) : int result =
+    let val n = (s |> parse)?
+    in Ok (n * 2)
+    end
+
+
+
+fun classify (0) : int result = Error ("zero")
+fun classify (n) : int result =
+    let val a = step1 (n)?
+    in Ok (a + 100)
+    end
+
+
+
+fun owned_before_failure (n : int) : int result =
+    let val owned = "leak" ^ "-check"
+        val items : int list = [1, 2, 3]
+        val a = step1 (n)?
+        val b = step2 (a)?
+        val _ = print_string (owned)
+        val _ = print_int (list_length (items))
+    in Ok (b)
+    end
+
+fun show_int (r : int result) : unit =
+    case r of
+        Ok (n) => print_int (n)
+      | Error (e) => print_string (e)
+
+fun show_unit (r : unit result) : unit =
+    case r of
+        Ok (_) => print_string ("ok")
+      | Error (e) => print_string (e)
+
+fun main () : unit =
+    let val _ = show_int (chain_ok (10))
+        val _ = show_int (chain_fail (5))
+        val _ = show_int (use_pair ())
+        val _ = show_unit (use_unit ())
+        val _ = show_int (use_annotation ("41"))
+        val _ = show_int (in_if (true, 5))
+        val _ = show_int (in_if (false, 5))
+        val _ = show_int (in_case (0))
+        val _ = show_int (in_case (3))
+        val _ = show_int (use_pipe ("21"))
+        val _ = show_int (classify (0))
+        val _ = show_int (classify (5))
+        val _ = show_int (owned_before_failure (5))
+    in ()
+    end

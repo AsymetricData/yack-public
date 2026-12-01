@@ -1,0 +1,27 @@
+
+
+
+
+import yack/channel
+import yack/string
+import yack/thread
+
+fun producer (tx, n : int) : unit =
+    let
+        val text = string.repeat (&"x", n)
+        val _ = channel.send (&tx, text)
+    in channel.close_sender (tx)
+    end
+
+fun main () =
+    case channel.create (1) of
+        Error message => print_string (message)
+      | Ok (tx, rx) =>
+            let val worker = thread.spawn (u => producer (tx, 2000000))
+                val received = channel.recv (&rx)
+                val _ = thread.join (worker)
+                val _ = channel.close_receiver (rx)
+            in case received of
+                   None => print_string ("missing message")
+                 | Some value => print_int (string_length (borrow value))
+               end

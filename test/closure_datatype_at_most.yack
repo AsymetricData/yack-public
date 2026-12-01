@@ -1,0 +1,13 @@
+
+
+
+
+datatype handler = Handler of @(unit -> unit)
+
+fun wrap (name : string) : handler =
+    Handler (u => print_string (name))
+
+fun main () =
+    let val h = wrap (string_copy (borrow "abandoned"))
+    in print_int (0)
+    end

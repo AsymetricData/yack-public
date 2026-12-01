@@ -1,0 +1,10 @@
+fun apply_twice (f : int -> string, x : int) : string =
+    let val first = f (x)
+        val second = f (x + 1)
+    in first ^ second
+    end
+
+fun main () =
+    let val p = "hi"
+    in print_string (apply_twice (y => p ^ int_to_string (y), 1))
+    end

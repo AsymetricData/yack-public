@@ -1,0 +1,91 @@
+
+
+
+
+import yack/array
+import yack/channel
+import yack/net
+import yack/thread
+
+fun produce (tx, i : int) : unit =
+    if i > 5 then channel.close_sender (tx)
+    else
+        let val _ = channel.send (&tx, i)
+        in produce (tx, i + 1)
+        end
+
+
+
+fun drain_ready (rx : &int channel.receiver, count : int, sum : int) :
+    (int * int * bool) =
+    case channel.try_recv (rx) of
+        channel.Message value => drain_ready (rx, count + 1, sum + value)
+      | channel.Empty => (count, sum, false)
+      | channel.Ended => (count, sum, true)
+
+
+
+fun pump (poller : &net.poller, rx : &int channel.receiver,
+          count : int, sum : int, passes : int) : (int * int * bool) =
+    if passes > 8 then (count, sum, false)
+    else
+        let val fds : int32 array = array_make (0, 2)
+            val events : int32 array = array_make (0, 2)
+        in
+            case net.wait_fd (net.poller_fd (poller), fds, events, 1, 2000,
+                              borrow "channel_wake.wait") of
+                (Error _, _, _) => (count, sum, false)
+              | (Ok ready, _, _) =>
+                    if ready <= 0 then (count, sum, false)
+                    else
+                        let val (count2, sum2, ended) =
+                                drain_ready (rx, count, sum)
+                        in
+                            if ended then (count2, sum2, true)
+                            else pump (poller, rx, count2, sum2, passes + 1)
+                        end
+        end
+
+fun idle (poller : &net.poller) : int =
+    let val fds : int32 array = array_make (0, 2)
+        val events : int32 array = array_make (0, 2)
+    in
+        case net.wait_fd (net.poller_fd (poller), fds, events, 1, 50,
+                          borrow "channel_wake.idle") of
+            (Error _, _, _) => -1
+          | (Ok ready, _, _) => ready
+    end
+
+fun main () =
+    case channel.create_pollable (4) of
+        Error message => print_string (message)
+      | Ok (tx, rx, wake) =>
+            case net.poller_create (borrow "channel_wake.poller_create") of
+                Error message =>
+                    let val _ = channel.close_sender (tx)
+                        val _ = channel.close_receiver (rx)
+                    in print_string (message) end
+              | Ok poller =>
+                    case net.watch_read_fd (net.poller_fd (&poller), wake,
+                                            borrow "channel_wake.watch") of
+                        Error message =>
+                            let val _ = net.close_poller (poller)
+                                val _ = channel.close_sender (tx)
+                                val _ = channel.close_receiver (rx)
+                            in print_string (message) end
+                      | Ok _ =>
+                            let val worker = thread.spawn (u => produce (tx, 1))
+                                val (count, sum, ended) =
+                                    pump (&poller, &rx, 0, 0, 0)
+                                val idle_ready = idle (&poller)
+                                val _ = thread.join (worker)
+                                val _ = net.close_poller (poller)
+                                val _ = channel.close_receiver (rx)
+                            in
+                                if ended then
+                                    print_string
+                                        (int_to_string (count) ^ " " ^
+                                         int_to_string (sum) ^ " " ^
+                                         int_to_string (idle_ready))
+                                else print_string ("not ended")
+                            end

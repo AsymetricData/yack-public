@@ -1,0 +1,10 @@
+fun use (v : string option) : int =
+    case v of
+        None => 0
+      | Some (s) => string_length (borrow s)
+
+fun main () =
+    let val a : string option = Some ("abcd")
+        val b = clone (&a)
+    in print_int (use (a) + use (b))
+    end

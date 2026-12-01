@@ -1,0 +1,13 @@
+
+
+
+
+fun main () =
+    let val xs : string option array = array_new ()
+        val _ = array_push (xs, Some ("a" ^ "b"))
+        val t = array_take (xs, 0)
+        val u = array_take (xs, 0)
+    in case (t, u) of
+         (Some (s), None) => print_string (s)
+       | _ => print_string ("other")
+    end

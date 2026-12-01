@@ -1,0 +1,79 @@
+
+
+
+import net/Net
+import yack/array
+import yack/fs
+
+fun fail (message : string) : unit =
+    let val _ = print_string (message)
+    in os.exit (1) end
+
+fun count_fds () : int =
+    case fs.list_dir (borrow "/proc/self/fd") of
+        Ok (entries) => list_length (entries)
+      | Error (_) => -1
+
+fun run (listener : Net.listener, client : Net.stream, peer : Net.stream) : unit =
+    case Net.poller_create () of
+        Error (message) =>
+            let val _ = Net.close (peer)
+                val _ = Net.close (client)
+                val _ = Net.close_listener (listener)
+            in fail (message) end
+      | Ok (poller) =>
+            let val watched = Net.watch_read (borrow poller, borrow peer)
+                val hello = "x"
+                val payload = bytes_from_string (borrow hello)
+                val _ =
+                    send_from (Net.stream_fd (borrow client), payload, 0, 1)
+            in
+                case watched of
+                    Error (message) =>
+                        let val _ = Net.poller_close (poller)
+                            val _ = Net.close (peer)
+                            val _ = Net.close (client)
+                            val _ = Net.close_listener (listener)
+                        in fail (message) end
+                  | Ok (_) =>
+                        let val fds : int32 array = array.make (0, 4)
+                            val events : int32 array = array.make (0, 4)
+                            val ready =
+                                Net.wait (borrow poller, fds, events, 1, 1000)
+                            val _ = Net.unwatch (borrow poller, borrow peer)
+                            val _ = Net.poller_close (poller)
+                            val _ = Net.close (peer)
+                            val _ = Net.close (client)
+                            val _ = Net.close_listener (listener)
+                        in
+                            case ready of
+                                Error (message) => fail (message)
+                              | Ok (count) =>
+                                    print_int (if count > 0 then 1 else 0)
+                        end
+            end
+
+fun main () =
+    let val before = count_fds ()
+    in
+        case Net.listen (0) of
+            Error (message) => fail (message)
+          | Ok (listener) =>
+                let val port = Net.local_port (borrow listener)
+                in
+                    case Net.connect (borrow "127.0.0.1", port) of
+                        Error (message) =>
+                            let val _ = Net.close_listener (listener)
+                            in fail (message) end
+                      | Ok (client) =>
+                            case Net.accept (borrow listener) of
+                                Error (message) =>
+                                    let val _ = Net.close (client)
+                                        val _ = Net.close_listener (listener)
+                                    in fail (message) end
+                              | Ok (peer) =>
+                                    let val _ = run (listener, client, peer)
+                                        val after = count_fds ()
+                                    in print_int (after - before) end
+                end
+    end

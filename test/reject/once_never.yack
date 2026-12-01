@@ -1,0 +1,4 @@
+
+fun never (f : !(unit -> int)) : int = 0
+
+fun main () = print_int (never (x => 1))

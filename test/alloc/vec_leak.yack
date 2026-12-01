@@ -1,0 +1,20 @@
+
+import yack/vec
+import yack/fin
+
+fun double (x : int) : int = x * 2
+
+fun main () =
+    let
+        val value : (int, 4) vec.vec =
+            vec.Vec (array_make (3, 4))
+        val doubled = vec.map_int (&value, double)
+        val zipped = vec.zip_int (&value, &value)
+        val _ =
+            case doubled of
+                vec.Vec values => array_length (values)
+        val _ =
+            case zipped of
+                vec.Vec values => array_length (values)
+    in ()
+    end

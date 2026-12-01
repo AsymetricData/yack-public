@@ -1,0 +1,50 @@
+
+
+
+
+
+import yack/array
+
+type slot = { number : int }
+
+datatype maybe_slot = Nothing | Just of slot
+
+fun make_slot (n : int) : (maybe_slot * int) =
+    let val s : slot = { number = n }
+    in (Just (s), 0)
+    end
+
+fun store (values : maybe_slot array, index : int, n : int) :
+    maybe_slot array =
+    let val (accepted, _) = make_slot (n)
+    in
+        case accepted of
+            Nothing => values
+          | Just (s) => array.put (values, index, Just (s))
+    end
+
+fun fill (values : maybe_slot array, remaining : int) : maybe_slot array =
+    if remaining <= 0 then values
+    else fill (array.push (values, Nothing), remaining - 1)
+
+fun loop (values : maybe_slot array, index : int) : maybe_slot array =
+    if index >= 6 then values
+    else loop (store (values, index, index + 10), index + 1)
+
+fun report (values : maybe_slot array, index : int, acc : string) : string =
+    if index >= 6 then acc
+    else
+        let val (values, taken) = array.take (values, index)
+            val number =
+                case taken of
+                    Nothing => -1
+                  | Just (s) => s.number
+            val acc = acc ^ int_to_string (number)
+            val acc = if index = 5 then acc else acc ^ "/"
+        in report (values, index + 1, acc)
+        end
+
+fun main () =
+    let val values = loop (fill (array.new (), 6), 0)
+    in print_string (report (values, 0, ""))
+    end

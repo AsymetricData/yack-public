@@ -1,0 +1,33 @@
+
+
+
+
+
+import yack/list
+
+type plain = unit -> unit
+
+fun mk (s : string) : @(unit -> unit) =
+    u => print_string (s)
+
+fun plain_list () : int =
+    let
+        val fs : plain list = [u => print_string ("p")]
+    in
+        list.length (&fs)
+    end
+
+fun closure_list () : unit =
+    let
+        val hs : @(unit -> unit) list = [mk (string_copy (borrow "c"))]
+    in
+        ()
+    end
+
+fun main () =
+    let
+        val n = plain_list ()
+        val _ = closure_list ()
+    in
+        print_int (n)
+    end

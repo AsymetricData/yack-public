@@ -1,0 +1,17 @@
+
+
+fun produce (n : int) : string = string_of_int (n)
+
+fun loop (n : int, acc : int) : int =
+    if n = 0 then
+        acc
+    else
+        loop (
+            n - 1,
+            acc + (if produce (n) = produce (n + 1) then 1 else 0) +
+                (if produce (n) < produce (n + 1) then 1 else 0) +
+                (if produce (n) <> produce (n + 100) then 1 else 0) +
+                (if produce (n) >= produce (n + 1) then 1 else 0)
+        )
+
+fun main () = print_int (loop (10000, 0))

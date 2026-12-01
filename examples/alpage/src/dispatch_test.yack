@@ -1,0 +1,130 @@
+
+
+
+import alpage/Alpage
+import alpage/Ctx
+import alpage/Extract
+import alpage/Reply
+import alpage/Request
+import alpage/Response
+import alpage/Test
+import yack/io
+import yack/string
+
+fun say (message : string) : unit = io.print_line (borrow message)
+
+fun dup_a (ctx : Ctx.t, request : consume Request.t) : Reply.t =
+    val ignored = request
+    in
+        Reply.ok (Response.text ("dup-a"))
+    end
+
+fun dup_b (ctx : Ctx.t, request : consume Request.t) : Reply.t =
+    val ignored = request
+    in
+        Reply.ok (Response.text ("dup-b"))
+    end
+
+fun literal_me (ctx : Ctx.t, request : consume Request.t) : Reply.t =
+    val ignored = request
+    in
+        Reply.ok (Response.text ("literal-me"))
+    end
+
+fun post_only (ctx : Ctx.t, request : consume Request.t) : Reply.t =
+    val ignored = request
+    in
+        Reply.ok (Response.text ("post-only"))
+    end
+
+fun param_id (ctx : Ctx.t, request : consume Request.t) : Reply.t =
+    val params = Request.params (request)
+    val found = Extract.find_param (&"id", params)
+    in
+        case found of
+            Some value => Reply.ok (Response.text (value))
+          | None => Reply.ok (Response.text ("missing"))
+    end
+
+fun param_x (ctx : Ctx.t, request : consume Request.t) : Reply.t =
+    val params = Request.params (request)
+    val found = Extract.find_param (&"x", params)
+    in
+        case found of
+            Some value => Reply.ok (Response.text (value))
+          | None => Reply.ok (Response.text ("missing"))
+    end
+
+fun application () : Alpage.t =
+    Alpage.new ()
+    |> Alpage.get ("/dup", dup_a)
+    |> Alpage.get ("/dup", dup_b)
+    |> Alpage.get ("/user/:id", param_id)
+    |> Alpage.get ("/user/me", literal_me)
+    |> Alpage.post ("/p/me", post_only)
+    |> Alpage.get ("/p/:x", param_x)
+
+fun check (
+    client : Test.client,
+    name : string,
+    raw : string,
+    expected_status : int,
+    expected_body : string
+) : Test.client =
+    val request = Request.parse (raw)
+    val (response, client) = Test.request (client, request)
+    val status = response.status
+    val body = response.body
+    val ok = status = expected_status && string.equals (&body, &expected_body)
+    val _ =
+        if ok then
+            say ("ok " ^ name)
+        else
+            say (
+                "FAIL " ^ name ^ " status=" ^ int_to_string (status) ^ " body=" ^
+                    body
+            )
+    in
+        client
+    end
+
+fun request (method : string, path : string) : string =
+    method ^ " " ^ path ^ " HTTP/1.1\r\nHost: localhost\r\n\r\n"
+
+fun get (path : string) : string = request ("GET", path)
+
+fun main () =
+    case Test.start (application (), Alpage.config (0)) of
+        Error message => say (message)
+      | Ok client =>
+          val client =
+              check (client, "duplicate last wins", get ("/dup"), 200, "dup-b")
+          val client =
+              check (
+                  client,
+                  "literal over param",
+                  get ("/user/me"),
+                  200,
+                  "literal-me"
+              )
+          val client = check (client, "param route", get ("/user/42"), 200, "42")
+          val client =
+              check (
+                  client,
+                  "param despite literal method",
+                  get ("/p/me"),
+                  200,
+                  "me"
+              )
+          val client =
+              check (
+                  client,
+                  "method not allowed",
+                  request ("DELETE", "/dup"),
+                  405,
+                  "method not allowed"
+              )
+          val client = check (client, "not found", get ("/nope"), 404, "not found")
+          in
+              Test.close (client)
+          end

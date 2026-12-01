@@ -1,0 +1,10 @@
+
+
+fun apply (f : int -> int, x : int) : int = f (x) + true
+
+fun main () =
+    let val k = 1
+        val first = apply (x => x + k, 2)
+        val second = apply (y => y + k, 3)
+    in print_int (first + second)
+    end

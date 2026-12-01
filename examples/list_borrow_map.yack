@@ -1,0 +1,16 @@
+import yack/list
+import yack/string
+
+fun double (x : int) : int = x * 2
+
+fun size (text : borrow string) : int = string.length (text)
+
+fun main () =
+    val ints = [1, 2, 3]
+    val doubled = list.borrow_map_int (borrow ints, double)
+    val total = list.sum_int (&doubled) + list.length (&ints)
+    val texts = ["a", "bb"]
+    val sizes = list.borrow_map (borrow texts, size)
+    in
+        print_int (total + list.sum_int (&sizes) + list.length (&texts))
+    end

@@ -1,0 +1,35 @@
+
+
+
+import yack/json_fast as json
+import yack/bytes
+import yack/string
+
+fun round (text : borrow string) : int =
+    let val buffer = bytes.from_string (text)
+        val length = string_length (text)
+    in
+        case json.parse (buffer, length) of
+            Error (message) => string_length (borrow message)
+          | Ok (document) =>
+                let val root = json.root (borrow document)
+                    val first =
+                        case json.field (borrow document, root, borrow "name") of
+                            None => 0
+                          | Some (node) =>
+                                (case json.as_string (borrow document, node) of
+                                     Some (value) => string_length (borrow value)
+                                   | None => 0)
+                    val _ = json.close (document)
+                in
+                    first
+                end
+    end
+
+fun main () =
+    let val a = round (borrow "{\"name\":\"ada\"}")
+        val b = round (borrow "{\"name\":")
+        val c = round (borrow "")
+    in
+        print_int (a + b + c)
+    end

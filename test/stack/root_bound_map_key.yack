@@ -1,0 +1,27 @@
+
+
+
+
+import yack/map
+
+fun put (values : int map, key : string, value : int) : int map =
+    let val _ = map_set (values, key, value)
+    in values
+    end
+
+fun loop (values : int map, n : int) : int map =
+    if n <= 0 then values
+    else loop (put (values, "k" ^ int_to_string (n), n), n - 1)
+
+fun flag (values : borrow int map, n : int) : string =
+    if map_has_borrow (values, "k" ^ int_to_string (n)) then "1" else "0"
+
+fun report (values : borrow int map, n : int) : string =
+    if n <= 0 then ""
+    else if n = 1 then flag (values, 1)
+    else flag (values, n) ^ "/" ^ report (values, n - 1)
+
+fun main () =
+    let val values = loop (map_new (), 3)
+    in print_string (report (borrow values, 3))
+    end

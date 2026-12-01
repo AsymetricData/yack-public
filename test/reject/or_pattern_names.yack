@@ -1,0 +1,7 @@
+datatype pair = A of int | B of int
+
+fun bad (p : pair) : int =
+    case p of
+        A (x) | B (y) => x
+
+fun main () = ()

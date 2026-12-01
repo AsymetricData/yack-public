@@ -1,0 +1,15 @@
+
+type user = { name : string, age : int, tags : int list }
+
+fun grow (u : user) : user =
+    { name = u.name, age = u.age + 1, tags = u.tags }
+
+fun loop (n : int, u : user) : user =
+    if n <= 0 then u
+    else loop (n - 1, grow (u))
+
+fun main () =
+    let val u = { name = "ada", age = 0, tags = [] }
+        val grown = loop (10000, u)
+    in print_int (grown.age)
+    end

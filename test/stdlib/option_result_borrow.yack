@@ -1,0 +1,42 @@
+import yack/option
+import yack/result
+
+
+
+
+
+
+
+
+fun show_bool (label : string, value : bool) : unit =
+    print_string (label ^ " " ^ (if value then "true" else "false"))
+
+fun main () =
+    let
+        val some = Some (42)
+        val none : int option = None
+        val text = Some ("hi")
+        val ok : int result = Ok (7)
+        val err : int result = Error ("boom")
+    in
+        let
+            val _ = show_bool ("some-is_some", option.is_some (&some))
+            val _ = show_bool ("some-is_none", option.is_none (&some))
+            val _ = show_bool ("none-is_none", option.is_none (&none))
+            val _ = show_bool ("none-is_some", option.is_some (&none))
+            val _ = print_string ("none-some " ^ int_to_string (option.compare (&none, &some)))
+            val _ = print_string ("some-none " ^ int_to_string (option.compare (&some, &none)))
+            val _ = print_string ("some-some " ^ int_to_string (option.compare (&some, &some)))
+            val _ = show_bool ("text-is_some", option.is_some (&text))
+            val _ = show_bool ("text-is_none", option.is_none (&text))
+            val _ = show_bool ("ok-is_ok", result.is_ok (&ok))
+            val _ = show_bool ("ok-is_error", result.is_error (&ok))
+            val _ = show_bool ("err-is_ok", result.is_ok (&err))
+            val _ = show_bool ("err-is_error", result.is_error (&err))
+            val _ = print_string ("some-value " ^ int_to_string (option.unwrap_or (some, 0)))
+            val _ = print_string ("text-value " ^ option.unwrap_or (text, "?"))
+            val _ = print_string ("ok-value " ^ int_to_string (result.unwrap_or (ok, 0)))
+        in
+            print_string ("err-value " ^ result.error_or (err, "?"))
+        end
+    end

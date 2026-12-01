@@ -1,0 +1,245 @@
+import yack/array
+import yack/bytes as byte_array
+import yack/list
+
+extern type sqlite3
+extern type sqlite3_stmt
+
+extern record handle_out (size = 8) {
+  value : int64 @ 0
+}
+
+extern record db_handle_out (size = 8) {
+  value : sqlite3 @ 0
+}
+
+extern record stmt_handle_out (size = 8) {
+  value : sqlite3_stmt @ 0
+}
+
+extern fun open_c (path : &string, out : &mut int8 array) : int =
+    "sqlite3_open" from "sqlite3"
+extern fun close_c (db : sqlite3) : int = "sqlite3_close" from "sqlite3"
+extern fun exec_c
+    (db : sqlite3, sql : &string, callback : c_ptr, argument : c_ptr,
+     error : c_ptr) : int = "sqlite3_exec" from "sqlite3"
+extern fun prepare_c
+    (db : sqlite3, sql : &string, length : int, out : &mut int8 array,
+     tail : c_ptr) : int = "sqlite3_prepare_v2" from "sqlite3"
+extern fun finalize_c (statement : sqlite3_stmt) : int =
+    "sqlite3_finalize" from "sqlite3"
+extern fun step_c (statement : sqlite3_stmt) : int =
+    "sqlite3_step" from "sqlite3"
+extern fun column_count_c (statement : sqlite3_stmt) : int =
+    "sqlite3_column_count" from "sqlite3"
+extern fun column_name_c (statement : sqlite3_stmt, index : int) : c_ptr =
+    "sqlite3_column_name" from "sqlite3"
+extern fun column_type_c (statement : sqlite3_stmt, index : int) : int =
+    "sqlite3_column_type" from "sqlite3"
+extern fun column_int_c (statement : sqlite3_stmt, index : int) : int =
+    "sqlite3_column_int" from "sqlite3"
+extern fun column_text_c (statement : sqlite3_stmt, index : int) : c_ptr =
+    "sqlite3_column_text" from "sqlite3"
+extern fun column_bytes_c (statement : sqlite3_stmt, index : int) : int =
+    "sqlite3_column_bytes" from "sqlite3"
+extern fun changes_c (db : sqlite3) : int = "sqlite3_changes" from "sqlite3"
+extern fun errmsg_c (db : sqlite3) : c_ptr = "sqlite3_errmsg" from "sqlite3"
+
+extern fun memcpy_c
+    (destination : &mut int8 array, source : c_ptr, count : int64) : c_ptr =
+    "memcpy"
+extern fun strlen_c (text : c_ptr) : int64 = "strlen"
+
+fun null_pointer () : c_ptr = c_ptr.of_int (int_to_int64 (0))
+
+fun copy_c_string (pointer : c_ptr, knownLength : int option) : string =
+    if c_ptr.is_null (pointer) then ""
+    else
+        val length =
+            case knownLength of
+                Some value => value
+              | None => int64_to_int (strlen_c (pointer))
+        in
+            if length <= 0 then ""
+            else
+                val buffer : int8 array = array_make_uninit (length + 1)
+                val _ = memcpy_c (&mut buffer, pointer, int_to_int64 (length))
+                in
+                    byte_array.to_string_range (&buffer, 0, length)
+                end
+        end
+
+(* Deux lectures du même buffer : les bits pour l'API publique, le handle
+   opaque typé pour les appels C. *)
+fun open_raw (path : &string) : (int, int64, sqlite3) =
+    val holder : int8 array = array_make (0, 8)
+    val code = open_c (path, &mut holder)
+    val bits : &handle_out = extern_view (&holder)
+    val typed : &db_handle_out = extern_view (&holder)
+    in
+        (code, bits.value, typed.value)
+    end
+
+fun close_raw (handle : sqlite3) : int = close_c (handle)
+
+fun exec_raw (handle : sqlite3, sql : &string) : int =
+    exec_c (handle, sql, null_pointer (), null_pointer (), null_pointer ())
+
+fun prepare_raw (handle : sqlite3, sql : &string) : (int64, sqlite3_stmt) =
+    val holder : int8 array = array_make (0, 8)
+    val _ = prepare_c (handle, sql, -1, &mut holder, null_pointer ())
+    val bits : &handle_out = extern_view (&holder)
+    val typed : &stmt_handle_out = extern_view (&holder)
+    in
+        (bits.value, typed.value)
+    end
+
+fun finalize_raw (handle : sqlite3_stmt) : int = finalize_c (handle)
+
+fun step_raw (handle : sqlite3_stmt) : int = step_c (handle)
+
+fun column_count_raw (handle : sqlite3_stmt) : int =
+    column_count_c (handle)
+
+fun column_name_raw (handle : sqlite3_stmt, index : int) : string =
+    copy_c_string (column_name_c (handle, index), None)
+
+fun column_type_raw (handle : sqlite3_stmt, index : int) : int =
+    column_type_c (handle, index)
+
+fun column_int_raw (handle : sqlite3_stmt, index : int) : int =
+    column_int_c (handle, index)
+
+fun column_text_raw (handle : sqlite3_stmt, index : int) : string =
+    copy_c_string
+        (column_text_c (handle, index),
+         Some (column_bytes_c (handle, index)))
+
+fun changes_raw (handle : sqlite3) : int = changes_c (handle)
+
+fun errmsg_raw (handle : sqlite3) : string =
+    copy_c_string (errmsg_c (handle), None)
+
+(* Valeur de colonne. Les flottants et blobs passent par `Text`. *)
+datatype value =
+    Null
+  | Int of int
+  | Text of string
+
+type row = (string, value) list
+
+(* `handle` reste un `int64` pour `sys.thread_spawn` ; `ptr` est le handle
+   opaque typé utilisé par les externs. *)
+type db : Linear = { handle : int64, ptr : sqlite3 }
+
+type statement : Linear =
+    { handle : int64, ptr : sqlite3_stmt, owner : (&db) option }
+
+fun error_message (connection : sqlite3) : string = errmsg_raw (connection)
+
+fun open (path : string) : db result =
+    val (code, bits, connection) = open_raw (&path)
+    in
+        if code = 0 then
+            Ok ({ handle = bits, ptr = connection })
+        else
+            val message =
+                if bits = 0 then "sqlite_open failed"
+                else error_message (connection)
+            val _ = if bits = 0 then 0 else close_raw (connection)
+            in
+                Error (message)
+            end
+    end
+
+fun close (db : db) : unit =
+    case db of
+        { handle = handle, ptr = connection } =>
+            val _ = close_raw (connection)
+            val _ = handle
+            in () end
+
+fun exec (db : &db, sql : string) : unit result =
+    val code = exec_raw (db.ptr, &sql)
+    in
+        if code = 0 then Ok (()) else Error (error_message (db.ptr))
+    end
+
+fun changes (db : &db) : int = changes_raw (db.ptr)
+
+fun prepare (db : &db, sql : string) : statement result =
+    val (bits, prepared) = prepare_raw (db.ptr, &sql)
+    in
+        if bits = 0 then Error (error_message (db.ptr))
+        else Ok ({ handle = bits, ptr = prepared, owner = Some (db) })
+    end
+
+fun step (statement : &statement) : int = step_raw (statement.ptr)
+
+fun finalize (statement : statement) : unit =
+    case statement of
+        { handle = handle, ptr = prepared, owner = owner } =>
+            val _ = owner
+            val _ = handle
+            val _ = finalize_raw (prepared)
+            in () end
+
+fun value_at (statement : &statement, index : int) : value =
+    val column_type = column_type_raw (statement.ptr, index)
+    in
+        if column_type = 1 then Int (column_int_raw (statement.ptr, index))
+        else if column_type = 5 then Null
+        else Text (column_text_raw (statement.ptr, index))
+    end
+
+fun row_from (
+    statement : &statement,
+    index : int,
+    count : int,
+    acc : (string, value) list
+) : row =
+    if index >= count then list.reverse (acc)
+    else
+        val name = column_name_raw (statement.ptr, index)
+        val value = value_at (statement, index)
+        in
+            row_from (statement, index + 1, count, (name, value) :: acc)
+        end
+
+fun rows_from (statement : &statement, acc : row list) : (row list) result =
+    val code = step_raw (statement.ptr)
+    in
+        if code = 100 then
+            val count = column_count_raw (statement.ptr)
+            val row = row_from (statement, 0, count, [])
+            in
+                rows_from (statement, row :: acc)
+            end
+        else if code = 101 then Ok (list.reverse (acc))
+        else Error ("sqlite_step failed: " ^ int_to_string (code))
+    end
+
+(* Surface brute non vérifiée, réservée à `sys.thread_spawn` : son payload est
+   un `int64`, donc une connexion prêtée à un worker voyage comme handle brut.
+   Le propriétaire garde le `db` ouvert jusqu'au `thread_join`, et un seul
+   thread utilise la connexion à la fois. *)
+fun handle (db : &db) : int64 = db.handle
+
+fun query_handle (connection : sqlite3, sql : string) : (row list) result =
+    val (bits, prepared) = prepare_raw (connection, &sql)
+    in
+        if bits = 0 then Error (error_message (connection))
+        else
+            val statement : statement =
+                { handle = bits, ptr = prepared, owner = None }
+            val result =
+                val rows = rows_from (&statement, [])
+                in rows end
+            val _ = finalize (statement)
+            in
+                result
+            end
+    end
+
+fun query (db : &db, sql : string) : (row list) result =
+    query_handle (db.ptr, sql)

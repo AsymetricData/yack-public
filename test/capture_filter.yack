@@ -1,0 +1,14 @@
+import yack/list
+
+fun count_above (values : int list, limit : int) : int =
+    let fun above (x : int) : bool = x > limit
+        val filtered = list.filter (values, above)
+    in
+        list.length (&filtered)
+    end
+
+fun main () =
+    let val values = [1, 2, 3, 4]
+    in
+        print_int (count_above (values, 2))
+    end

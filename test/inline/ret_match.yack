@@ -1,0 +1,18 @@
+
+fun find (x : int) : int option =
+    if x > 3 then Some (x * 2) else None
+
+fun check (x : int) : int result =
+    if x > 3 then Ok (x + 1) else Error ("small " ^ int_to_string (x))
+
+fun show (r : int result) : unit =
+    case r of
+        Ok (v) => print_string (int_to_string (v))
+      | Error (m) => print_string (m)
+
+fun main () =
+    let val _ = case find (5) of Some (v) => print_string (int_to_string (v)) | None => print_string ("none")
+        val _ = case find (1) of Some (v) => print_string (int_to_string (v)) | None => print_string ("none")
+        val _ = show (check (7))
+    in show (check (2))
+    end

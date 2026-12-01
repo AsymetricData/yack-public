@@ -1,0 +1,11 @@
+
+
+fun get (flag : bool) : string option =
+    if flag then Some ("owned-value") else None
+
+fun check (flag : bool) : string =
+    let val value = get (flag) ?: "fallback-value"
+    in value
+    end
+
+fun main () : unit = print_string (check (false))

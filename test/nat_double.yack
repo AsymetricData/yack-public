@@ -1,0 +1,13 @@
+
+datatype ('a, #n) vec = Vec of 'a array
+
+fun double (v : (int, #n) vec) : (int, 2 * #n) vec =
+    case v of Vec _ => Vec (array_make (0, 2))
+
+fun main () =
+    let
+        val v : (int, 3) vec = Vec (array_make (0, 3))
+        val doubled : (int, 6) vec = double (v)
+        val _ = case doubled of Vec values => array_length (values)
+    in print_int (0)
+    end

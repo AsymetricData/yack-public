@@ -1,0 +1,12 @@
+import yack/list
+import yack/string
+
+
+fun main () =
+    let val body = string.repeat (borrow "row one\r\nrow two\n", 1000)
+        val lines = string.lines (borrow body)
+        val count = list.length (&lines)
+        val parts = string.split_on (borrow "a::b::c", borrow "::")
+        val upper = string.to_upper (borrow "abc")
+    in print_int (count + list.length (&parts) + string.length (borrow upper))
+    end

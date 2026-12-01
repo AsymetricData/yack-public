@@ -1,0 +1,134 @@
+
+
+
+
+import yack/crypto
+import yack/string
+
+fun hex_digit (value : int) : string =
+    let val letters = "0123456789abcdef"
+    in string.slice (borrow letters, value, value + 1) end
+
+fun hex (value : &string) : string =
+    let val size = string.length (value)
+        fun loop (index : int, acc : string) : string =
+            if index = size then acc
+            else
+                let val byte = string.char_at_unchecked (value, index)
+                in loop (index + 1, acc ^ hex_digit (byte / 16) ^ hex_digit (byte % 16))
+                end
+    in loop (0, "") end
+
+
+type score : Copy = { passed : int, total : int }
+
+fun expect (score : score, label : string, got : string, want : string) : score =
+    if got = want then
+        { passed = score.passed + 1, total = score.total + 1 }
+    else
+        let val _ = print_string ("fail " ^ label ^ ": " ^ got)
+        in { passed = score.passed, total = score.total + 1 } end
+
+fun expect_hex (score : score, label : string, digest : string, want : string) : score =
+    expect (score, label, hex (borrow digest), want)
+
+fun expect_bool (score : score, label : string, got : bool, want : bool) : score =
+    expect (score, label, (if got then "true" else "false"),
+            (if want then "true" else "false"))
+
+fun run () : score =
+    let val start : score = { passed = 0, total = 0 }
+        val empty = ""
+        val a55 = string.repeat (borrow "a", 55)
+        val a56 = string.repeat (borrow "a", 56)
+        val a64 = string.repeat (borrow "a", 64)
+        val a65 = string.repeat (borrow "a", 65)
+        val big = string.repeat (borrow "abcd", 262144)
+        val longKey = string.repeat (borrow "K", 200)
+        val key64 = string.repeat (borrow "K", 64)
+        val key65 = string.repeat (borrow "K", 65)
+        val s1 =
+            expect_hex ( start, "sha256-empty"
+                       , crypto.sha256 (borrow empty)
+                       , "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" )
+        val s2 =
+            expect_hex ( s1, "sha256-abc", crypto.sha256 (borrow "abc")
+                       , "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" )
+        val s3 =
+            expect_hex ( s2, "sha256-55", crypto.sha256 (borrow a55)
+                       , "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318" )
+        val s4 =
+            expect_hex ( s3, "sha256-56", crypto.sha256 (borrow a56)
+                       , "b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a" )
+        val s5 =
+            expect_hex ( s4, "sha256-64", crypto.sha256 (borrow a64)
+                       , "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb" )
+        val s6 =
+            expect_hex ( s5, "sha256-65", crypto.sha256 (borrow a65)
+                       , "635361c48bb9eab14198e76ea8ab7f1a41685d6ad62aa9146d301d4f17eb0ae0" )
+        val s7 =
+            expect_hex ( s6, "sha256-1MiB", crypto.sha256 (borrow big)
+                       , "810791bffef2a1a98761b51d8e6c4027e978db05c48c83013f19ba46527471b8" )
+        val h1 =
+            expect_hex ( s7, "hmac-jefe"
+                       , crypto.hmac_sha256
+                           (borrow "Jefe", borrow "what do ya want for nothing?")
+                       , "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843" )
+        val h2 =
+            expect_hex ( h1, "hmac-empty"
+                       , crypto.hmac_sha256 (borrow empty, borrow empty)
+                       , "b613679a0814d9ec772f95d778c35fc5ff1697c493715653c6c712144292c5ad" )
+        val h3 =
+            expect_hex ( h2, "hmac-long-key"
+                       , crypto.hmac_sha256
+                           (borrow longKey, borrow "msg")
+                       , "9b10789f99ca41174b211d7ef1b98d78053cfda1ba9cd12c6e4e459ed03bbc13" )
+        val h4 =
+            expect_hex ( h3, "hmac-key-64"
+                       , crypto.hmac_sha256 (borrow key64, borrow "msg")
+                       , "2b8a95286e6947c38c167443fc55c4f4f9462f59bf5aca159bc6d7ba69f2150f" )
+        val h5 =
+            expect_hex ( h4, "hmac-key-65"
+                       , crypto.hmac_sha256 (borrow key65, borrow "msg")
+                       , "1c45c2e7accd193636c385b7cae549fe351aa313a52c88bdb05a5bf0cd5e9213" )
+        val b1 = expect (h5, "base64url-empty", crypto.base64url (borrow empty), "")
+        val b2 = expect (b1, "base64url-1", crypto.base64url (borrow "a"), "YQ")
+        val b3 = expect (b2, "base64url-2", crypto.base64url (borrow "ab"), "YWI")
+        val b4 = expect (b3, "base64url-3", crypto.base64url (borrow "abc"), "YWJj")
+        val j1 =
+            expect ( b4, "jwt-hs256"
+                   , crypto.hmac_sha256_base64url
+                       (borrow "secret", borrow "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0")
+                   , "M11_c_Mkz5wKz70TPIkcPwzBTd5M-3ZW69WFmxuEnHk" )
+        val tag = crypto.hmac_sha256 (borrow "Jefe", borrow "what do ya want for nothing?")
+        val v1 =
+            expect_bool
+                ( j1, "verify-ok"
+                , crypto.hmac_sha256_verify
+                    (borrow "Jefe", borrow "what do ya want for nothing?",
+                     borrow tag)
+                , true )
+        val v2 =
+            expect_bool
+                ( v1, "verify-bad-tag"
+                , crypto.hmac_sha256_verify
+                    (borrow "Jefe", borrow "what do ya want for nothing?",
+                     borrow "0123456789abcdef0123456789abcdef")
+                , false )
+        val v3 =
+            expect_bool
+                ( v2, "verify-short-tag"
+                , crypto.hmac_sha256_verify
+                    (borrow "Jefe", borrow "what do ya want for nothing?",
+                     borrow "short")
+                , false )
+    in
+        v3
+    end
+
+fun main () =
+    let val score = run ()
+    in
+        print_string
+            ("ok " ^ int_to_string (score.passed) ^ "/" ^ int_to_string (score.total))
+    end

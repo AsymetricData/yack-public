@@ -1,0 +1,6 @@
+
+fun f (n : int) : int = n
+
+fun g () : int = 1
+
+fun main () : int = f (g () ?: 1)

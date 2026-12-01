@@ -1,0 +1,3 @@
+import ffitest/badkey
+
+fun main () : unit = print_int (badkey.bad ())

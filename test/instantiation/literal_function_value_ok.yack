@@ -1,0 +1,12 @@
+
+
+
+import yack/array
+
+fun main () =
+    let val f = array.make
+        val a : int64 array = f (0, 8)
+        val a = array.set (a, 7, int_to_int64 (5))
+    in
+        print_int (int64_to_int (array.get (borrow a, 7)))
+    end

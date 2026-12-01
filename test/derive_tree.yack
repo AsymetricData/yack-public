@@ -1,0 +1,15 @@
+
+datatype tree = Leaf | Node of tree * tree
+
+[@@deriving eq]
+
+fun build (n : int, acc : tree) : tree =
+    if n = 0 then acc else build (n - 1, Node ((Leaf, acc)))
+
+fun main () =
+    let
+        val deep = build (10000, Leaf)
+        val same = tree_eq (&deep, &deep)
+    in
+        print_string ("${same}")
+    end

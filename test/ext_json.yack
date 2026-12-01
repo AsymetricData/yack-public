@@ -1,0 +1,13 @@
+
+import yack/json
+import yack/string
+
+fun main () =
+    let val n = 7
+        val text = [%json {"n": ${int_to_string (n)}, "ok": true}]
+        val tricky = [%json {"s": ${json.to_string (json.string ("a}b"))}}]
+        val static = [%json {"static": [1, 2]}]
+        val joined = text ^ "\n" ^ tricky ^ "\n" ^ static
+    in
+        print_string (joined)
+    end

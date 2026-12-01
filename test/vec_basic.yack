@@ -1,0 +1,41 @@
+
+import yack/vec
+import yack/fin
+
+fun double (x : int) : int = x * 2
+
+fun make_three () : (int, 3) vec.vec =
+    case vec.from_array (array_make (7, 3)) of
+        None => vec.Vec (array_make (0, 3))
+      | Some value => value
+
+fun main () =
+    let
+        val value = make_three ()
+        val first =
+            case vec.check_index (&value, 1) of
+                None => 0
+              | Some index => vec.get_int (&value, index)
+        val missing =
+            case vec.get_int_checked (&value, 5) of
+                None => 1
+              | Some _ => 0
+        val updated = vec.set_checked (value, 0, 9)
+        val replaced =
+            case vec.check_index (&updated, 0) of
+                None => 0
+              | Some index => vec.get_int (&updated, index)
+        val doubled = vec.map_int (&updated, double)
+        val mapped =
+            case doubled of
+                vec.Vec values => array_length (values)
+        val zipped = vec.zip_int (&updated, &updated)
+        val pairs =
+            case zipped of
+                vec.Vec values => array_length (values)
+        val _ =
+            vec.for_each_index (&updated,
+                                index => print_int (fin.to_int (index)))
+    in
+        print_int (first + missing + replaced + mapped + pairs)
+    end

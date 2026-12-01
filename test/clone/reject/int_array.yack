@@ -1,0 +1,5 @@
+fun main () =
+    let val values : int array = array_make (0, 3)
+        val copy = clone (&values)
+    in print_int (array_length (copy))
+    end

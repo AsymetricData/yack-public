@@ -1,0 +1,28 @@
+
+
+
+import yack/fs
+import yack/list
+import yack/pool
+
+fun count_fds () : int =
+    case fs.list_dir (borrow "/proc/self/fd") of
+        Ok entries => list.length (&entries)
+      | Error _ => -1
+
+fun round (remaining : int) : unit =
+    if remaining <= 0 then ()
+    else
+        case pool.create (2) of
+            Error message => print_string (message)
+          | Ok workers =>
+                let val job = pool.Task (u => ())
+                    val _ = pool.submit (&workers, job)
+                    val _ = pool.shutdown (workers)
+                in round (remaining - 1) end
+
+fun main () =
+    let val before = count_fds ()
+        val _ = round (10)
+        val after = count_fds ()
+    in print_int (after - before) end

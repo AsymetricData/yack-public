@@ -1,0 +1,14 @@
+
+
+datatype ('a, #n) vec = Vec of 'a array
+
+fun dot (a : (float, 3) vec, b : (float, 3) vec) : float =
+    case (a, b) of
+        (Vec xs, Vec ys) => 0.0
+
+fun main () =
+    let
+        val a = Vec (array_make (1.0, 3))
+        val b = Vec (array_make (2.0, 3))
+    in print_string (float_to_string (dot (a, b)))
+    end

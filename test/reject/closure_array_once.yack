@@ -1,0 +1,12 @@
+
+
+
+fun main () =
+    let
+        val name = string_copy (borrow "x")
+        val once : !(unit -> unit) = u => print_string (name)
+        val items = array_new ()
+        val _ = array_push (items, once)
+    in
+        print_int (array_length_borrow (borrow items))
+    end

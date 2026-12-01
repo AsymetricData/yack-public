@@ -1,0 +1,32 @@
+
+
+import yack/channel
+import yack/thread
+
+fun close_tx (tx : int channel.sender) : unit =
+    channel.close_sender (tx)
+
+fun peek_rx (rx : &int channel.receiver) : int option =
+    channel.recv (rx)
+
+fun answer () : int thread.thread =
+    thread.spawn (u => 42)
+
+fun joiner (t : int thread.thread) : int =
+    thread.join (t)
+
+fun main () =
+    case channel.create (4) of
+        Error message => print_string (message)
+      | Ok (tx, rx) =>
+            let
+                val worker = thread.spawn (u => close_tx (tx))
+                val value = peek_rx (&rx)
+                val n = joiner (answer ())
+                val _ = thread.join (worker)
+                val _ = channel.close_receiver (rx)
+            in
+                case value of
+                    None => print_int (n)
+                  | Some unexpected => print_int (unexpected)
+            end

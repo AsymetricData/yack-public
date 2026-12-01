@@ -1,0 +1,4 @@
+
+fun twice (f : @(unit -> int)) : int = f (()) + f (())
+
+fun main () = print_int (twice (x => 1))

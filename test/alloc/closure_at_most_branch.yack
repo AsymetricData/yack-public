@@ -1,0 +1,18 @@
+
+
+
+
+fun maybe (b : bool, f : @(unit -> unit)) : unit =
+    if b then f (()) else ()
+
+fun main () =
+    let
+        val name = string_copy (borrow "payload")
+        val handler : @(unit -> unit) = u => print_string (name)
+        val first = maybe (true, handler)
+        val second_name = string_copy (borrow "second")
+        val second : @(unit -> unit) = u => print_string (second_name)
+        val second_call = maybe (false, second)
+    in
+        second_call
+    end

@@ -1,0 +1,48 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import yack/array
+import yack/string
+
+fun make (data : int array) : int array * string list =
+    arena
+        val junk : string list = Cons (("0123456789abcdef", Nil))
+        val n =
+            case borrow junk of
+                Nil => 0
+              | head :: _ => string.length head
+        val data = array.push (data, n)
+        val fresh = array.make (77, 12)
+        val first = array.get_int (borrow fresh, 0)
+    in (array.push (data, first), junk)
+    end
+
+fun turn (data : int array) : int array =
+    let val (data, junk) = make (data)
+    in case junk of
+           Nil => data
+         | _ :: _ => data
+    end
+
+fun loop (data : int array, i : int) : int array =
+    if i <= 0 then data else loop (turn (data), i - 1)
+
+fun main () : unit =
+    let val data = loop (array.new (), 40)
+    in
+        let val _ = print_int (array.length (borrow data))
+            val _ = print_string ("/")
+        in print_int (array.get_int (borrow data, 79))
+        end
+    end

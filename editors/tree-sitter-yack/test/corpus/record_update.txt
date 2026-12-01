@@ -1,0 +1,95 @@
+==============================
+Record update with one and two fields
+==============================
+
+type point = { x : int, label : string }
+
+fun moved (p : point) : point =
+    { p with x = 3, label = "moved" }
+
+fun from_call (n : int) : point =
+    { make (n) with x = n + 1 }
+
+---
+
+(source_file
+  (type_declaration
+    (identifier)
+    (type
+      (record_type
+        (field_declaration
+          (identifier)
+          (type
+            (primitive_type)))
+        (field_declaration
+          (identifier)
+          (type
+            (primitive_type))))))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter
+        (pattern
+          (variable_pattern
+            (identifier)))
+        (type
+          (type_identifier
+            (identifier)))))
+    (type
+      (type_identifier
+        (identifier)))
+    (expression
+      (postfix_expression
+        (primary_expression
+          (record_update
+            (postfix_expression
+              (primary_expression
+                (identifier)))
+            (record_field
+              (identifier)
+              (expression
+                (postfix_expression
+                  (primary_expression
+                    (integer)))))
+            (record_field
+              (identifier)
+              (expression
+                (postfix_expression
+                  (primary_expression
+                    (string))))))))))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter
+        (pattern
+          (variable_pattern
+            (identifier)))
+        (type
+          (primitive_type))))
+    (type
+      (type_identifier
+        (identifier)))
+    (expression
+      (postfix_expression
+        (primary_expression
+          (record_update
+            (postfix_expression
+              (primary_expression
+                (identifier))
+              (arguments
+                (expression
+                  (postfix_expression
+                    (primary_expression
+                      (identifier))))))
+            (record_field
+              (identifier)
+              (expression
+                (binary_expression
+                  (expression
+                    (postfix_expression
+                      (primary_expression
+                        (identifier))))
+                  (expression
+                    (postfix_expression
+                      (primary_expression
+                        (integer)))))))))))))

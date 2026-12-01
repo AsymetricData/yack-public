@@ -1,0 +1,37 @@
+
+
+
+
+import yack/channel
+import yack/list
+import yack/thread
+
+fun producer (prefix, tx, n : int) : unit =
+    if n <= 0 then channel.close_sender (tx)
+    else
+        let
+            val copy = string_copy (borrow prefix)
+            val text = copy ^ int_to_string (n)
+            val numbers = [n, n + 1]
+            val _ = channel.send (&tx, (text, numbers))
+        in producer (prefix, tx, n - 1)
+        end
+
+fun consume (rx, text : string, total : int) : unit =
+    case channel.recv (rx) of
+        None => print_string (text ^ " " ^ int_to_string (total))
+      | Some (piece, numbers) =>
+            consume (rx, text ^ piece, total + list.sum_int (&numbers))
+
+fun main () =
+    let val prefix = "item"
+    in case channel.create (4) of
+           Error message => print_string (message)
+         | Ok (tx, rx) =>
+               let val worker = thread.spawn (u => producer (prefix, tx, 3))
+                   val _ = consume (&rx, "", 0)
+                   val _ = thread.join (worker)
+                   val _ = channel.close_receiver (rx)
+               in ()
+               end
+    end

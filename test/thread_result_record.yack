@@ -1,0 +1,9 @@
+
+
+import yack/thread
+
+fun main () =
+    let val t = thread.spawn (u => { text = "record", value = 7 })
+        val { text = text, value = value } = thread.join (t)
+    in print_string (text ^ ":" ^ int_to_string (value))
+    end

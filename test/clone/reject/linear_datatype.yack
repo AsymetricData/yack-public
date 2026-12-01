@@ -1,0 +1,7 @@
+datatype handle : Linear = Handle of int
+
+fun main () =
+    let val value = Handle (1)
+        val copy = clone (&value)
+    in case copy of Handle (n) => print_int (n)
+    end

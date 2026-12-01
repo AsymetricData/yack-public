@@ -1,0 +1,189 @@
+import yack/array
+import yack/int
+import yack/list
+import yack/sort
+import yack/string
+
+
+
+
+
+
+
+
+
+
+fun next_seed (seed : int) : int =
+    (int.wrapping_add (int.wrapping_mul (seed, 1103515245), 12345)) % 2147483647
+
+fun fill
+        (values : int array, index : int, size : int, seed : int)
+        : int array =
+    if index >= size then
+        values
+    else
+        let val next = next_seed (seed)
+        in
+            fill
+              (array.set_int (values, index, next % 1000 - 500),
+               index + 1, size, next)
+        end
+
+fun array_of_list_from (values : int list, target : int array) : int array =
+    case values of
+        Nil => target
+      | Cons (value, rest) =>
+            array_of_list_from (rest, array.push (target, value))
+
+fun array_of_list (values : int list) : int array =
+    array_of_list_from (values, array.new ())
+
+
+
+fun to_list_reversed
+        (values : borrow int array, index : int, size : int, acc : int list)
+        : int list =
+    if index >= size then
+        acc
+    else
+        to_list_reversed
+          (values, index + 1, size, array.get_int (values, index) :: acc)
+
+fun array_sorted_from
+        (values : borrow int array, index : int, size : int)
+        : bool =
+    if index + 1 >= size then
+        true
+    else if array.get_int (values, index) >
+                array.get_int (values, index + 1) then
+        false
+    else
+        array_sorted_from (values, index + 1, size)
+
+fun array_sorted (values : borrow int array) : bool =
+    array_sorted_from (values, 0, array.length (values))
+
+fun array_hash_from
+        (values : borrow int array, index : int, size : int, acc : int)
+        : int =
+    if index >= size then
+        acc
+    else
+        array_hash_from
+          (values, index + 1, size,
+           int.wrapping_add (int.wrapping_mul (acc, 31),
+                             array.get_int (values, index)))
+
+fun array_hash (values : borrow int array) : int =
+    array_hash_from (values, 0, array.length (values), 0)
+
+
+
+
+fun list_stats_from
+        (values : int list, hasPrevious : bool, previous : int,
+         count : int, ordered : bool, acc : int)
+        : int * bool * int =
+    case values of
+        Nil => (count, ordered, acc)
+      | Cons (value, rest) =>
+            let val nextOrdered =
+                    if hasPrevious then
+                        (if previous <= value then ordered else false)
+                    else
+                        ordered
+            in
+                list_stats_from
+                  (rest, true, value, count + 1, nextOrdered,
+                   int.wrapping_add (int.wrapping_mul (acc, 31), value))
+            end
+
+fun join_ints (values : borrow int array, index : int, size : int, acc : string list)
+        : string list =
+    if index >= size then
+        list.reverse (acc)
+    else
+        join_ints (values, index + 1, size,
+                   int_to_string (array.get_int (values, index)) :: acc)
+
+fun ints_of_list_from (values : borrow int list, acc : string list)
+        : string list =
+    case values of
+        Nil => list.reverse (acc)
+      | Cons (value, rest) =>
+            ints_of_list_from (rest, int_to_string (value) :: acc)
+
+fun quoted_from (values : borrow string list, acc : string list)
+        : string list =
+    case values of
+        Nil => list.reverse (acc)
+      | Cons (value, rest) =>
+            quoted_from (rest, "\"" ^ string.copy (value) ^ "\"" :: acc)
+
+fun show_array (label : string, values : borrow int array) : unit =
+    print_string
+      (label ^ " [" ^
+       string.join (join_ints (values, 0, array.length (values), []), " ") ^
+       "]")
+
+fun show_list (label : string, values : int list) : unit =
+    let val parts = ints_of_list_from (&values, [])
+        val _ = print_string (label ^ " [" ^ string.join (parts, " ") ^ "]")
+    in list.discard_list (values) end
+
+fun show_strings (label : string, values : string list) : unit =
+    let val parts = quoted_from (&values, [])
+        val _ = print_string (label ^ " [" ^ string.join (parts, " ") ^ "]")
+    in list.discard_list (values) end
+
+fun show_sorted_array (label : string, values : int list) : unit =
+    let val sorted = sort.sort_int (array_of_list (values))
+    in show_array (label, &sorted)
+    end
+
+fun show_sorted_list (label : string, values : int list) : unit =
+    show_list (label, sort.sort_int_list (values))
+
+fun main () =
+    let val bigSize = 100000
+        val empty = sort.sort_int (array_of_list ([]))
+        val _ = show_array ("empty", &empty)
+        val _ = show_sorted_array ("one", [7])
+        val _ = show_sorted_array ("two", [2, 1])
+        val _ = show_sorted_array ("two-desc", [9, -9])
+        val _ = show_sorted_array ("two-equal", [2, 2])
+        val _ = show_sorted_array ("dups", [2, 1, 2, 3, 1, 2])
+        val _ = show_sorted_array ("already", [1, 2, 3, 4, 5])
+        val _ = show_sorted_array ("reversed", [5, 4, 3, 2, 1])
+        val _ = show_sorted_array ("negatives", [-1, -9, 0, 4, -3])
+        val _ = show_sorted_array
+                      ("extremes", [2147483647, -1, 0, 0 - 2147483647 - 1])
+        val _ = show_list ("list-empty", sort.sort_int_list ([]))
+        val _ = show_sorted_list ("list-one", [7])
+        val _ = show_sorted_list ("list-two", [2, 1])
+        val _ = show_sorted_list ("list-dups", [2, 1, 2, 3, 1, 2])
+        val _ = show_sorted_list ("list-already", [1, 2, 3, 4, 5])
+        val _ = show_sorted_list ("list-reversed", [5, 4, 3, 2, 1])
+        val _ = show_sorted_list ("list-negatives", [-1, -9, 0, 4, -3])
+        val _ = show_sorted_list
+                      ("list-extremes", [2147483647, -1, 0, 0 - 2147483647 - 1])
+        val _ = show_strings
+                      ("strings",
+                       sort.sort_string_list
+                         (["b", "a", "ab", "aa", "a", "b", "", "A", "aa"]))
+        val _ = show_strings
+                      ("strings-prefix",
+                       sort.sort_string_list
+                         (["prefix", "pre", "pref", "pre", "prefixes", "p"]))
+        val big = sort.sort_int (fill (array.make (0, bigSize), 0, bigSize, 7))
+        val bigList = sort.sort_int_list (to_list_reversed (&big, 0, bigSize, []))
+        val listStats : int * bool * int =
+            list_stats_from (bigList, false, 0, 0, true, 0)
+        val _ = print_int (array.length (&big))
+        val _ = print_bool (array_sorted (&big))
+        val _ = print_int (array_hash (&big))
+        val _ = print_int (listStats.0)
+        val _ = print_bool (listStats.1)
+        val _ = print_int (listStats.2)
+    in ()
+    end

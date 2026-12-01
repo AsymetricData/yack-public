@@ -1,0 +1,36 @@
+
+
+
+
+fun build (n : int, acc : int list) : int list =
+    if n <= 0 then acc else build (n - 1, n :: acc)
+
+fun total (xs : int list, acc : int64) : int64 =
+    case xs of
+      [] => acc
+    | x :: rest => total (rest, acc + int_to_int64 (x))
+
+fun work (value : int64) : unit =
+    let val xs = build (200000, [])
+        val n = total (xs, 0)
+    in print_string (int64_to_string (value) ^ ":" ^ int64_to_string (n) ^ "\n")
+    end
+
+fun spawn (i : int, acc : int64 list) : int64 list =
+    if i >= 10 then acc
+    else
+        let val t = sys.thread_spawn (work, int_to_int64 (i))
+        in spawn (i + 1, t :: acc)
+        end
+
+fun join_all (ts : int64 list) : unit =
+    case ts of
+      [] => ()
+    | t :: rest => let val _ = sys.thread_join (t)
+                   in join_all (rest)
+                   end
+
+fun main () =
+    let val ts = spawn (0, [])
+    in join_all (ts)
+    end

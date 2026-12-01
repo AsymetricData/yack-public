@@ -1,0 +1,14 @@
+import yack/list
+
+fun sum_with (values : int list, k : int) : int =
+    values |>
+        list.foldl (
+            0,
+            (acc, x) => acc + x * k
+        )
+
+fun main () =
+    let val values = [1, 2, 3]
+    in
+        print_int (sum_with (values, 4))
+    end

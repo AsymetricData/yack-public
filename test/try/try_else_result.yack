@@ -1,0 +1,22 @@
+
+fun get (flag : bool) : int result =
+    if flag then Ok (7) else Error ("bad")
+
+fun with_name (flag : bool) : int =
+    let val value = get (flag) ?: err => string_length (borrow err)
+    in value
+    end
+
+fun no_name (flag : bool) : int =
+    let val value = get (flag) ?: _ => 99
+    in value
+    end
+
+fun main () : unit =
+    let
+        val _ = print_int (with_name (true))
+        val _ = print_int (with_name (false))
+        val _ = print_int (no_name (false))
+    in
+        ()
+    end

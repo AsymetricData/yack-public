@@ -1,0 +1,79 @@
+
+import yack/json
+import yack/string
+
+type point = { x : int, y : int } [@@deriving json]
+
+type user = {
+    id : int,
+    name : string,
+    tags : string list,
+    score : int option,
+    friends : point list,
+    home : point,
+    maybe : point option
+} [@@deriving json]
+
+fun main () =
+    let
+        val u =
+            {
+                id = 1,
+                name = "bob",
+                tags = ["a", "b"],
+                score = Some (7),
+                friends = [{ x = 1, y = 2 }, { x = 3, y = 4 }],
+                home = { x = 3, y = 4 },
+                maybe = Some ({ x = 5, y = 6 })
+            }
+        val encoded = json.to_string (user_to_json (u))
+    in
+        case json.parse (&encoded) of
+            Error message => print_string ("FAIL parse ${message}")
+          | Ok value =>
+              (case user_from_json (value) of
+                  Error message => print_string ("FAIL decode ${message}")
+                | Ok back =>
+                    (case back of
+                        {
+                            id = id,
+                            name = name,
+                            tags = tags,
+                            score = score,
+                            friends = friends,
+                            home = home,
+                            maybe = maybe
+                        } =>
+                            let val okId = id = 1
+                                val okName = string.equals (&name, &"bob")
+                                val okTags =
+                                    case tags of
+                                        [first, second] =>
+                                            string.equals (&first, &"a") &&
+                                                string.equals (&second, &"b")
+                                      | _ => false
+                                val okScore =
+                                    case score of
+                                        Some 7 => true
+                                      | _ => false
+                                val okFriends =
+                                    case friends of
+                                        [first, second] => first.x = 1 && second.y = 4
+                                      | _ => false
+                                val okHome =
+                                    case home of
+                                        { x = 3, y = 4 } => true
+                                      | _ => false
+                                val okMaybe =
+                                    case maybe of
+                                        Some ({ x = 5, y = 6 }) => true
+                                      | _ => false
+                            in
+                                if okId && okName && okTags && okScore && okFriends &&
+                                    okHome &&
+                                    okMaybe then
+                                    print_string ("ok ${encoded}")
+                                else
+                                    print_string ("FAIL values ${encoded}")
+                            end))
+    end

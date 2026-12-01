@@ -1,0 +1,14 @@
+import yack/map
+
+fun main () =
+    val values : int map = map_new ()
+    val _ = map_set (values, "a", 1)
+    val _ = map_set (values, "b", 2)
+    val _ = map_set (values, "c", 3)
+    val first = map_keys_borrow (&values)
+    val second = map.keys (&values)
+    val size = map_length (values)
+    val _ = print_int (array_length (first))
+    val _ = print_int (array_length (second))
+    in print_int (size)
+    end

@@ -1,0 +1,9 @@
+
+
+
+
+datatype once = Once of !(unit -> int)
+
+fun main () =
+    let val boxed = Once (u => 7)
+    in case boxed of Once f => print_int (f (())) end

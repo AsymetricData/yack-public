@@ -1,0 +1,22 @@
+
+
+
+
+
+
+
+
+
+
+
+fun label (n : int) : string = "o:" ^ int_to_string (n)
+
+fun outer (n : int) : int =
+    let val text = label (n)
+    in string_length (borrow text) end
+
+fun loop (i : int, total : int) : int =
+    if i >= 100000 then total
+    else loop (i + 1, total + outer (i))
+
+fun main () = print_int (loop (0, 0))

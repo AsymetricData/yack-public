@@ -1,0 +1,142 @@
+import yack/array
+import yack/fin
+
+datatype ('a, #n) vec = Vec of 'a array
+
+(* Constructeur intelligent : vérifie la longueur du tableau contre `#n`.
+   C'est le seul contrôle de taille à l'exécution ; ensuite le type garantit
+   toutes les tailles. *)
+fun from_array (values : 'a array) : ('a, #n) vec option =
+    if array.length (borrow values) = #n then Some (Vec (values)) else None
+
+(* Rend le tableau sous-jacent (consomme le vecteur). *)
+fun to_array (value : ('a, #n) vec) : 'a array =
+    case value of Vec values => values
+
+(* Taille du vecteur, connue à la compilation. *)
+fun length (value : &('a, #n) vec) : int = #n
+
+fun is_empty (value : &('a, #n) vec) : bool = #n = 0
+
+(* Vérifie un `int` contre la taille du vecteur. *)
+fun check_index (value : &('a, #n) vec, index : int) : #n fin.fin option =
+    fin.check (index, #n)
+
+(* Accès non testé, pour un indice déjà sûr. *)
+fun get_int (value : &(int, #n) vec, index : #n fin.fin) : int =
+    case value of Vec values =>
+        array.get (values, fin.to_int (index))
+
+fun get_float (value : &(float, #n) vec, index : #n fin.fin) : float =
+    case value of Vec values =>
+        array.get_float (values, fin.to_int (index))
+
+(* Accès testé, pour un indice venu de l'extérieur. *)
+fun get_int_checked (value : &(int, #n) vec, index : int) : int option =
+    case fin.check (index, #n) of
+        None => None
+      | Some safe => Some (get_int (value, safe))
+
+fun get_float_checked (value : &(float, #n) vec, index : int) : float option =
+    case fin.check (index, #n) of
+        None => None
+      | Some safe => Some (get_float (value, safe))
+
+(* Écrit sans test de bornes : l'indice est sûr. *)
+fun set (value : ('a, #n) vec, index : #n fin.fin, element : 'a)
+      : ('a, #n) vec =
+    case value of Vec values =>
+        val _ =
+            array_kernel_write (values, fin.to_int (index), element)
+        in Vec (values) end
+
+(* Écrit après vérification d'un indice venu de l'extérieur ; rend le
+   vecteur inchangé si l'indice est hors bornes. *)
+fun set_checked (value : ('a, #n) vec, index : int, element : 'a)
+      : ('a, #n) vec =
+    case fin.check (index, #n) of
+        None => value
+      | Some safe => set (value, safe, element)
+
+(* Parcours complet : chaque indice est un `#n fin`, sans test. *)
+fun for_each_index (value : &('a, #n) vec, f : #n fin.fin -> unit) : unit =
+    let
+        fun loop (size : int, index : int) : unit =
+            if index >= size then ()
+            else
+                case fin.check (index, size) of
+                    None => ()
+                  | Some safe =>
+                        val _ = f (safe)
+                        in loop (size, index + 1) end
+    in loop (#n, 0) end
+
+(* Applique `f` à chaque élément et rend un vecteur de même taille. Les
+   versions sont spécialisées par type, faute de contrainte `Copy` : `map`
+   générique exigerait de relire un élément Affine. *)
+fun map_int (value : &(int, #n) vec, f : int -> int) : (int, #n) vec =
+    case value of Vec values =>
+        val out = array_kernel_new (#n)
+        val _ = array_kernel_set_length (out, #n)
+        fun loop (size : int, index : int, out : int array)
+               : int array =
+            if index >= size then out
+            else
+                val element = f (array.get (values, index))
+                val _ = array_kernel_write (out, index, element)
+                in loop (size, index + 1, out) end
+        in Vec (loop (#n, 0, out)) end
+
+fun map_float (value : &(float, #n) vec, f : float -> float) : (float, #n) vec =
+    case value of Vec values =>
+        val out = array_kernel_new (#n)
+        val _ = array_kernel_set_length (out, #n)
+        fun loop (size : int, index : int, out : float array)
+               : float array =
+            if index >= size then out
+            else
+                val element = f (array.get_float (values, index))
+                val _ = array_kernel_write (out, index, element)
+                in loop (size, index + 1, out) end
+        in Vec (loop (#n, 0, out)) end
+
+(* Produit scalaire de deux vecteurs de flottants de même taille. *)
+fun dot_from
+        (left : &float array, right : &float array, size : int,
+         index : int, acc : float) : float =
+    if index >= size then acc
+    else
+        dot_from (left, right, size, index + 1,
+                  acc + array.get_float (left, index) *
+                        array.get_float (right, index))
+
+fun dot (left : &(float, #n) vec, right : &(float, #n) vec) : float =
+    case left of
+        Vec leftValues =>
+            case right of
+                Vec rightValues =>
+                    dot_from (leftValues, rightValues, #n, 0, 0.0)
+
+(* Associe deux vecteurs d'entiers de même taille, sans test de longueur. *)
+fun zip_int (left : &(int, #n) vec, right : &(int, #n) vec)
+      : ((int * int), #n) vec =
+    case left of
+        Vec leftValues =>
+            case right of
+                Vec rightValues =>
+                    val out = array_kernel_new (#n)
+                    val _ = array_kernel_set_length (out, #n)
+                    fun loop (size : int, index : int,
+                              out : (int * int) array)
+                           : (int * int) array =
+                        if index >= size then out
+                        else
+                            val x =
+                                array.get (leftValues, index)
+                            val y =
+                                array.get (rightValues, index)
+                            val _ =
+                                array_kernel_write
+                                    (out, index, (x, y))
+                            in loop (size, index + 1, out) end
+                    in Vec (loop (#n, 0, out)) end

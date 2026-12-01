@@ -1,0 +1,10 @@
+
+
+
+
+fun main () =
+    let val inner : !(unit -> int) = u => 7
+        val outer : !(unit -> int) = u => inner (())
+    in
+        print_int (outer (()))
+    end

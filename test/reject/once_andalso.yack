@@ -1,0 +1,5 @@
+
+
+fun both (f : !(unit -> int)) : bool = f (()) > 0 && f (()) > 0
+
+fun main () = print_int (if both (x => 1) then 1 else 0)

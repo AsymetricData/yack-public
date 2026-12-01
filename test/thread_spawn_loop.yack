@@ -1,0 +1,23 @@
+
+
+
+
+import yack/thread
+
+fun tick (n : int) : unit =
+    if n < 0 then print_string ("negative") else ()
+
+fun loop (i : int) : unit =
+    if i <= 0 then ()
+    else
+        let val n = i
+            val t = thread.spawn (u => tick (n))
+            val _ = thread.join (t)
+        in
+            loop (i - 1)
+        end
+
+fun main () =
+    let val _ = loop (100)
+    in print_int (100)
+    end

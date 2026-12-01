@@ -1,0 +1,12 @@
+
+
+type handler = { on_close : !(unit -> unit) }
+
+fun main () =
+    let
+        val name = string_copy (borrow "x")
+        val once : !(unit -> unit) = u => print_string (name)
+        val h : handler = { on_close = once }
+    in
+        print_int (0)
+    end

@@ -1,0 +1,22 @@
+
+import yack/io
+
+fun get (flag : bool) : int option = if flag then Some (7) else None
+
+fun fallback (n : int) : int =
+    let val _ = io.print_line (borrow "fallback ran")
+    in n
+    end
+
+fun check (flag : bool) : int =
+    let val value = get (flag) ?: fallback (0)
+    in value
+    end
+
+fun main () : unit =
+    let
+        val _ = print_int (check (true))
+        val _ = print_int (check (false))
+    in
+        ()
+    end

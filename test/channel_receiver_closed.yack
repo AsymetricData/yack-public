@@ -1,0 +1,18 @@
+
+
+
+import yack/channel
+
+fun main () =
+    case channel.create (1) of
+        Error message => print_string (message)
+      | Ok (tx, rx) =>
+            let
+                val _ = channel.close_receiver (rx)
+                val outcome = channel.send (&tx, "kept value")
+                val _ = channel.close_sender (tx)
+            in
+                case outcome of
+                    channel.Sent => print_string ("unexpected Sent")
+                  | channel.Closed text => print_string (text)
+            end

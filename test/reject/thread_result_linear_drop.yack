@@ -1,0 +1,12 @@
+
+import yack/thread
+
+type box : Linear = { text : string }
+
+fun make_box (u : unit) : box = { text = "x" }
+
+fun main () =
+    let val t = thread.spawn (make_box)
+        val b : box = thread.join (t)
+    in ()
+    end

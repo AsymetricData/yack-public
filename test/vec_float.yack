@@ -1,0 +1,20 @@
+
+import yack/vec
+import yack/fin
+import yack/array
+
+fun main () =
+    let
+        val left : (float, 3) vec.vec =
+            vec.Vec (array.make_float (1.0, 3))
+        val right : (float, 3) vec.vec =
+            vec.Vec (array.make_float (2.0, 3))
+        val product = vec.dot (&left, &right)
+        val missing =
+            case vec.get_float_checked (&left, 7) of
+                None => 1
+              | Some _ => 0
+        val _ = print_string (float_to_string (product))
+    in
+        print_int (missing)
+    end

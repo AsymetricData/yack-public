@@ -1,0 +1,21 @@
+
+
+
+
+
+
+
+type handler = { run : borrow string -> int }
+
+fun length_of (text : borrow string) : int = string_length (text)
+
+fun loop (h : handler, n : int, acc : int) : int =
+    if n <= 0 then acc
+    else
+        let val text = int_to_string (n) ^ "abcdefghijklmnopqrstuvwxyz"
+            val run = h.run
+        in loop (h, n - 1, acc + run (&text)) end
+
+fun main () =
+    let val h : handler = { run = length_of }
+    in print_int (loop (h, 2000000, 0)) end

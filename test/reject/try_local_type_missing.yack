@@ -1,0 +1,12 @@
+
+
+type config = { port : int }
+
+fun g (x : int) : int option = Some (x)
+
+fun run (x : int) : config =
+    let val y = g (x)?
+    in { port = y }
+    end
+
+fun main () : unit = print_int ((run (3)).port)

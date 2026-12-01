@@ -1,0 +1,24 @@
+
+
+
+
+
+fun maybe (b : bool, f : @(unit -> unit)) : unit =
+    if b then f (()) else ()
+
+fun once (f : !(unit -> unit)) : unit = f (())
+
+fun main () =
+    let
+        val maybe_name = string_copy (borrow "maybe")
+        val maybe_handler : @(unit -> unit) = u => print_string (maybe_name)
+        val skipped = maybe (false, maybe_handler)
+        val called_name = string_copy (borrow "called")
+        val called_handler : @(unit -> unit) = u => print_string (called_name)
+        val called = maybe (true, called_handler)
+        val once_name = string_copy (borrow "once")
+        val once_handler : !(unit -> unit) = u => print_string (once_name)
+        val done = once (once_handler)
+    in
+        done
+    end

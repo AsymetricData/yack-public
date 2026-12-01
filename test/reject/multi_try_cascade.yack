@@ -1,0 +1,13 @@
+
+
+
+fun parse (x : int) : int result = Ok (x)
+
+fun misplaced (x : int) : int result =
+    let val _ = print_int (parse (x)?)
+    in Ok (x)
+    end
+
+fun unrelated () : bool = 3
+
+fun main () : unit = ()

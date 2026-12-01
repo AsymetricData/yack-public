@@ -1,0 +1,22 @@
+
+
+
+
+
+import yack/list
+import yack/thread
+
+fun loop (i : int) : unit =
+    if i <= 0 then ()
+    else
+        let val xs = [i, i + 1]
+            val t = thread.spawn (u => let val _ = (val n = list.length (&xs) val _ = list.discard_list (xs) in n end) in () end)
+            val _ = thread.join (t)
+        in
+            loop (i - 1)
+        end
+
+fun main () =
+    let val _ = loop (1000)
+    in print_int (0)
+    end

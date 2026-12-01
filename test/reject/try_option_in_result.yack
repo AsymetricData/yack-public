@@ -1,0 +1,6 @@
+fun parse (s : &string) : int result =
+    let val n = string_to_int (s)?
+    in Ok (n)
+    end
+
+fun main () : unit = ()

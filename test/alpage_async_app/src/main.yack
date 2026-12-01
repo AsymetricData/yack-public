@@ -1,0 +1,66 @@
+
+
+
+import alpage/Alpage
+import alpage/Async
+import alpage/Ctx
+import alpage/Middleware
+import alpage/Reply
+import alpage/Request
+import alpage/Response
+import yack/io
+import yack/os
+import yack/string
+
+fun fast (ctx : Ctx.t, request : consume Request.t) : Reply.t =
+    Reply.ok (Response.text ("fast"))
+
+fun slow (ctx : Ctx.t, request : consume Request.t) : Reply.t =
+    Reply.defer
+        (u =>
+             val _ = sys.sleep_ms (300)
+             in Response.text ("slow") end)
+
+
+fun unauthorized (message : string) : Reply.t =
+    Reply.ok (Response.with_status (Response.text (message), 401))
+
+fun guarded (ctx : Ctx.t, request : consume Request.t) : Reply.t =
+    val name = Request.header (&request, "x-user") ?:
+                   unauthorized ("login required")
+    in Reply.ok (Response.text (name))
+    end
+
+
+fun lookup (ctx : Ctx.t, request : consume Request.t) : Reply.t =
+    val value = Request.query (&request, "q")?
+    in Reply.ok (Response.text (value))
+    end
+
+fun application () : Alpage.t =
+    Alpage.new ()
+    |> Alpage.get ("/fast", fast)
+    |> Alpage.get ("/slow", slow)
+    |> Alpage.with (Middleware.security_headers ())
+    |> Alpage.get ("/guard", guarded)
+    |> Alpage.get ("/lookup", lookup)
+
+fun configured_int (name : borrow string, fallback : int) : int =
+    val text = os.getenv_or (string.copy (name), int_to_string (fallback))
+    in
+        case string_to_int (borrow text) of
+            Some value => value
+          | None => fallback
+    end
+
+fun main () =
+    val port = configured_int (borrow "YACK_ALPAGE_ASYNC_PORT", 18096)
+    val loops = configured_int (borrow "YACK_ALPAGE_ASYNC_WORKERS", 2)
+    val pool_size = configured_int (borrow "YACK_ALPAGE_ASYNC_POOL", 4)
+    val settings =
+        Alpage.workers (Alpage.config (port), loops)
+    in
+        case Async.run_with (application, settings, pool_size) of
+            Ok _ => ()
+          | Error message => io.print_line (borrow message)
+    end

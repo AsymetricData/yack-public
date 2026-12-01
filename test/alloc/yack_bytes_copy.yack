@@ -1,0 +1,13 @@
+
+
+
+
+import yack/array
+import yack/bytes
+
+fun main () =
+    let val source : int8 array = array.make (0, 1000000)
+        val copy = bytes.copy (source)
+    in
+        print_int (array.length (borrow copy))
+    end

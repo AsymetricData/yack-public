@@ -1,0 +1,66 @@
+import yack/args
+import yack/string
+
+
+
+
+
+fun specs () : args.spec list =
+    [ args.Opt (("message", Some ("m"), "texte", None))
+    , args.Flag (("list", Some ("l"), "liste"))
+    , args.Opt (("done", Some ("d"), "identifiant", None))
+    , args.Flag (("all", Some ("a"), "tout"))
+    ]
+
+fun flag_text (value : bool) : string = if value then "1" else "-"
+
+fun option_text (value : string option) : string =
+    case value of
+        None => "-"
+      | Some (text) => text
+
+fun snapshot (argv : string list) : string =
+    case args.parse (argv, specs ()) of
+        Error (message) => "err " ^ message
+      | Ok (value0) =>
+            val all = args.take_flag (value0, "all")
+            val listed = args.take_flag (all.1, "list")
+            val done = args.take_option (listed.1, "done")
+            val message = args.take_option (done.1, "message")
+            val line =
+                "all=" ^ flag_text (all.0) ^
+                " list=" ^ flag_text (listed.0) ^
+                " done=" ^ option_text (done.0) ^
+                " msg=" ^ option_text (message.0)
+            in line
+            end
+
+fun main () =
+    val cases =
+        [ (["--all", "--list"], "all=1 list=1 done=- msg=-")
+        , (["--list", "--all"], "all=1 list=1 done=- msg=-")
+        , (["-a", "-l"], "all=1 list=1 done=- msg=-")
+        , (["--list", "--done", "7"], "all=- list=1 done=7 msg=-")
+        , (["--message", "x", "--all"], "all=1 list=- done=- msg=x")
+        ]
+    in check (cases)
+    end
+
+fun check (cases : (string list * string) list) : unit =
+    case cases of
+        Nil => ()
+      | Cons ((argv, expected), rest) =>
+            val label = string.copy (borrow expected)
+            val actual = snapshot (argv)
+            in
+                if string.equals (borrow actual, borrow expected) then
+                    val line = "ok " ^ label
+                    val _ = print_string (line ^ "\n")
+                    in check (rest)
+                    end
+                else
+                    val line = "ko " ^ label ^ ": " ^ actual
+                    val _ = print_string (line ^ "\n")
+                    in check (rest)
+                    end
+    end

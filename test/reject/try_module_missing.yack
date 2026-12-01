@@ -1,0 +1,7 @@
+
+import fixtures/Protocol
+
+fun check () : Protocol.t =
+    let val value = Protocol.get ()?
+    in value
+    end

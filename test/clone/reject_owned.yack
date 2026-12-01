@@ -1,0 +1,4 @@
+fun main () =
+    let val a = 1
+    in print_int (clone (a))
+    end

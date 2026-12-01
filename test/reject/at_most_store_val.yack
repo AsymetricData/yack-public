@@ -1,0 +1,7 @@
+
+fun take (f : @(unit -> int)) : int =
+    let val g = f
+    in g (())
+    end
+
+fun main () = print_int (take (x => 1))

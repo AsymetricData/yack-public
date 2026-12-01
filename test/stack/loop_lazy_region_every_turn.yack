@@ -1,0 +1,22 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+fun spin (i : int, total : int) : int =
+    if i >= 200000 then total
+    else
+        let val text = "x" ^ int_to_string (i)
+            val width = string_length (borrow text)
+        in spin (i + 1, total + width) end
+
+fun main () = print_int (spin (0, 0))

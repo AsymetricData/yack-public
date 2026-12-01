@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Layout and native UI in Yack: terminal, SDL3, GTK4 and native widgets</title>
+    <meta name="description" content="A layout engine written in Yack, inspired by Clay, with a terminal renderer, an SDL3 window, a GTK4 canvas and native GTK widgets. One tree, four backends, plus a GPUI-style element layer.">
+    <meta name="theme-color" content="#f7f5ef">
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <a class="skip-link" href="#content">Skip to content</a>
+
+    <header class="site-header">
+        <a class="brand" href="index.html" aria-label="Yack, home">
+            <img src="favicon.svg" alt="" width="30" height="30">
+            <span>Yack</span>
+        </a>
+        <nav aria-label="Main navigation">
+            <a href="index.html#language">Language</a>
+            <a href="ideas.html">Ideas</a>
+            <details class="nav-more">
+                <summary>More</summary>
+                <div class="nav-menu">
+                    <a href="index.html#examples">Examples</a>
+                    <a href="index.html#web">Web</a>
+                    <a href="ui.html" aria-current="page">UI</a>
+                    <a href="index.html#memory">Memory</a>
+                    <a href="index.html#tools">Tools</a>
+                    <a href="index.html#cli">Commands</a>
+                    <a href="index.html#status">Status</a>
+                    <a href="alpage.html">Alpage tutorial</a>
+                    <a href="cli.html">CLI guide</a>
+                    <a href="index.html#quick-start">Quick start</a>
+                </div>
+            </details>
+        </nav>
+        <a class="header-link" href="https://github.com/AsymetricData/yack-public">GitHub <span aria-hidden="true">↗</span></a>
+    </header>
+
+    <main id="content">
+        <div class="tut-hero">
+            <p class="eyebrow">GUI · Layout · GTK4 · Experimental</p>
+            <h1>One tree, four ways to paint it</h1>
+            <p class="lead">
+                A layout engine written in Yack, inspired by Clay, with a terminal
+                renderer, an SDL3 window, a GTK4 canvas and native GTK widgets. The
+                tree and the messages stay the same; only the backend changes. On top,
+                a small GPUI-style layer gives elements, <code>|&gt;</code> chains and
+                click messages.
+            </p>
+            <ul class="from-langs" aria-label="Available backends">
+                <li>terminal cells</li>
+                <li><strong>SDL3</strong></li>
+                <li><strong>GTK4</strong> canvas</li>
+                <li><strong>native GTK</strong></li>
+            </ul>
+        </div>
+
+        <section class="section" id="model" aria-labelledby="model-title">
+            <div class="section-head">
+                <p class="section-label">01. Model</p>
+                <h2 id="model-title">Boxes, text and four sizing modes</h2>
+                <p>
+                    A screen is a tree of boxes and text. Each box picks a direction,
+                    a gap, padding, alignment and a size on each axis: <code>fit</code>
+                    wraps its children, <code>grow</code> shares the remaining space,
+                    <code>fixed</code> is an exact number of cells or
+                    <code>percent</code> is a fraction of the parent. Text is measured
+                    in code points and wrapped on words.
+                </p>
+                <p>
+                    The examples use the compact block form: <code>let</code> and
+                    <code>end</code> are optional, so a block starts with
+                    <code>val</code> and closes with <code>in expr</code>.
+                </p>
+            </div>
+
+            <div class="memory-grid">
+                <div class="code-card code-card-light">
+                    <div class="code-head">
+                        <span class="file">src/Ui.yack</span>
+                        <button class="copy" type="button" data-copy>Copy</button>
+                    </div>
+                    <pre><code><span class="kw">fun</span> <span class="fn">card</span> (theme : <span class="ty">Theme.t</span>) : <span class="ty">'msg E.t</span> =
+    E.div ()
+    |&gt; E.flex_col ()
+    |&gt; E.p (<span class="num">1</span>)
+    |&gt; E.gap (<span class="num">1</span>)
+    |&gt; E.background (theme.card)
+    |&gt; E.border (<span class="num">1</span>, theme.border)
+    |&gt; E.child (E.text (<span class="str">"The tree is rebuilt every frame."</span>))</code></pre>
+                </div>
+
+                <div class="memory-copy">
+                    <ul class="plain-list">
+                        <li>
+                            <strong>Two passes.</strong> <code>preferred</code> measures
+                            the natural size; <code>place</code> distributes the
+                            available space and emits absolute commands.
+                        </li>
+                        <li>
+                            <strong>No floating point.</strong> The unit is one terminal
+                            cell. The terminal and the SDL debug font are exact; the
+                            GTK/Cairo backend uses real glyphs.
+                        </li>
+                        <li>
+                            <strong>Paint commands.</strong> <code>Fill</code> and
+                            <code>Ink</code> carry absolute rectangles and text;
+                            renderers know nothing about the tree.
+                        </li>
+                        <li>
+                            <strong>Hit boxes.</strong> A box with an id emits a
+                            <code>Hit</code> command, which the event router uses for
+                            clicks without a callback.
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+        <section class="section" id="backends" aria-labelledby="backends-title">
+            <div class="section-head">
+                <p class="section-label">02. Backends</p>
+                <h2 id="backends-title">Terminal, SDL3, GTK canvas, native GTK</h2>
+                <p>
+                    The first three backends replay the same cell-level command list.
+                    The fourth is a different model: native GTK widgets, where GTK owns
+                    layout, theming, focus, IME and accessibility.
+                </p>
+            </div>
+
+            <div class="table-scroll">
+            <table class="compare">
+                <thead>
+                    <tr>
+                        <th>Package</th>
+                        <th>Layout</th>
+                        <th>Text</th>
+                        <th>Window chrome</th>
+                        <th>Needs at run time</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><code>layout/Terminal</code></td>
+                        <td>Yack cells</td>
+                        <td>terminal font</td>
+                        <td>the terminal</td>
+                        <td>nothing</td>
+                    </tr>
+                    <tr>
+                        <td><code>layout_sdl</code></td>
+                        <td>Yack cells</td>
+                        <td>SDL debug 8×8</td>
+                        <td>native window; WM or libdecor</td>
+                        <td>SDL3</td>
+                    </tr>
+                    <tr>
+                        <td><code>layout_gtk</code></td>
+                        <td>Yack cells</td>
+                        <td>Cairo vector</td>
+                        <td>GTK header bar</td>
+                        <td>GTK4</td>
+                    </tr>
+                    <tr>
+                        <td><code>gtk/Gtk</code></td>
+                        <td>GTK containers</td>
+                        <td>GTK / Pango</td>
+                        <td>GTK header bar</td>
+                        <td>GTK4</td>
+                    </tr>
+                </tbody>
+            </table>
+            </div>
+            <p class="size-note">
+                The cell engine is the portable part: the same tree runs in a terminal
+                and in a window. Native GTK is deliberately separate: use it for forms
+                and desktop controls, and the cell engine for a custom canvas.
+            </p>
+        </section>
+
+        <section class="section" id="gpui" aria-labelledby="gpui-title">
+            <div class="section-head">
+                <p class="section-label">03. Elements</p>
+                <h2 id="gpui-title">A GPUI-style layer with messages</h2>
+                <p>
+                    <code>ui/Element</code> wraps the layout tree in composable
+                    builders. Functions take the element first, so a view reads as a
+                    pipeline; <code>on_click</code> stores a message, and
+                    <code>App.tree</code> assigns hit-box ids and collects messages in
+                    id order.
+                </p>
+            </div>
+
+            <div class="memory-grid">
+                <div class="code-card code-card-light">
+                    <div class="code-head">
+                        <span class="file">src/View.yack</span>
+                        <button class="copy" type="button" data-copy>Copy</button>
+                    </div>
+                    <pre><code><span class="kw">datatype</span> msg = Increment | Reset
+
+<span class="kw">fun</span> <span class="fn">view</span> (state : <span class="ty">state</span>) : <span class="ty">msg E.t</span> =
+    <span class="kw">val</span> theme = Theme.dark ()
+    <span class="kw">in</span>
+        E.div ()
+        |&gt; E.flex_col ()
+        |&gt; E.p (<span class="num">1</span>)
+        |&gt; E.gap (<span class="num">1</span>)
+        |&gt; E.background (theme.bg)
+        |&gt; E.child (C.title (theme, <span class="str">"Overview"</span>))
+        |&gt; E.child (C.text (theme, <span class="str">"clicks "</span> ^ int_to_string (state.clicks)))
+        |&gt; E.child (C.button (theme, <span class="str">"+1"</span>, Increment))</code></pre>
+                </div>
+
+                <div class="memory-copy">
+                    <ul class="plain-list">
+                        <li>
+                            <strong>Messages, not callbacks.</strong> A clickable box
+                            stores <code>msg option</code>; no Yack function pointer
+                            crosses the C boundary.
+                        </li>
+                        <li>
+                            <strong>Hit-testing in Yack.</strong>
+                            <code>App.hit</code> returns the topmost hit box under a
+                            cell; <code>App.click</code> maps it to its message.
+                        </li>
+                        <li>
+                            <strong>Inheritance.</strong> A text color set on a box is
+                            inherited by its text descendants; a text node's own color
+                            wins.
+                        </li>
+                        <li>
+                            <strong>Components.</strong> <code>button</code>,
+                            <code>card</code>, <code>menu_item</code>, <code>title</code>
+                            and <code>muted</code> ship in <code>ui/Components</code>.
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="file">src/Runtime.yack</span>
+                    <button class="copy" type="button" data-copy>Copy</button>
+                </div>
+                <pre><code><span class="kw">val</span> (root, messages) = App.tree (view state)
+<span class="kw">val</span> commands = Layout.layout (root, <span class="num">80</span>, <span class="num">24</span>)
+<span class="kw">val</span> action = App.click (borrow commands, messages, mouse_x, mouse_y)
+<span class="kw">val</span> next =
+    <span class="kw">case</span> action <span class="kw">of</span>
+        Some msg =&gt; Update.apply (state, msg)
+      | None =&gt; state</code></pre>
+                <p class="code-note code-note-dark">
+                    The runtime is about twenty lines: drain events, rebuild the tree,
+                    lay it out, resolve a click, update state, draw. The terminal
+                    preview and the SDL demo share the same <code>view</code>.
+                </p>
+            </div>
+        </section>
+
+        <section class="section" id="preview" aria-labelledby="preview-title">
+            <div class="section-head">
+                <p class="section-label">04. Terminal</p>
+                <h2 id="preview-title">The same view, without a display</h2>
+                <p>
+                    <code>Terminal.frame</code> renders the command list to exactly
+                    <code>80×24</code> cells. This is the demo view running in the
+                    terminal backend; the SDL and GTK demos render the same tree.
+                </p>
+            </div>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="file">terminal · 80×24</span>
+                    <button class="copy" type="button" data-copy>Copy</button>
+                </div>
+                <pre><code>
+ Yack UI GPUI-style elements, pure Yack                                 frame 0
+
+                      Overview
+   Overview
+   Layout             Same view, terminal or SDL backend.
+   Events
+   Limits
+                       The tree is rebuilt every frame.
+
+                       Sizing: fit, grow, fixed and percent.
+
+                       clicks: 0
+
+                        +1   reset
+
+ click a control q/esc: quit frame 0                                 selected 0 </code></pre>
+                <p class="code-note code-note-dark">
+                    No display, no toolkit: this is also the headless path used by
+                    <code>make test-layout-sdl</code>.
+                </p>
+            </div>
+        </section>
+
+        <section class="section" id="native-widgets" aria-labelledby="native-widgets-title">
+            <div class="section-head">
+                <p class="section-label">05. Native GTK</p>
+                <h2 id="native-widgets-title">Real widgets when the cell canvas is not enough</h2>
+                <p>
+                    <code>gtk/Gtk</code> builds a real GTK widget tree. GTK does the
+                    layout, the theme, focus, text editing, IME and accessibility; the
+                    tree is retained and updated in place. Signals push
+                    <code>(kind, id)</code> events into a C ring buffer, so there is
+                    still no C-to-Yack callback.
+                </p>
+            </div>
+
+            <div class="memory-grid">
+                <div class="code-card code-card-light">
+                    <div class="code-head">
+                        <span class="file">src/main.yack</span>
+                        <button class="copy" type="button" data-copy>Copy</button>
+                    </div>
+                    <pre><code><span class="kw">case</span> Gtk.open (<span class="str">"Native GTK widgets"</span>, <span class="num">720</span>, <span class="num">520</span>) <span class="kw">of</span>
+    None =&gt; print_string (<span class="str">"gtk: cannot open window\n"</span>)
+  | Some window =&gt;
+      <span class="kw">val</span> root = Gtk.box (true, <span class="num">8</span>)
+      <span class="kw">val</span> entry = Gtk.entry ()
+      <span class="kw">val</span> _ = Gtk.on_event (entry, <span class="num">1</span>)
+      <span class="kw">val</span> button = Gtk.button (<span class="str">"Greet"</span>)
+      <span class="kw">val</span> _ = Gtk.on_event (button, <span class="num">3</span>)
+      <span class="kw">val</span> result = Gtk.label (<span class="str">""</span>)
+      <span class="kw">val</span> _ = Gtk.append (root, entry)
+      <span class="kw">val</span> _ = Gtk.append (root, button)
+      <span class="kw">val</span> _ = Gtk.append (root, result)
+      <span class="kw">val</span> _ = Gtk.window_child (borrow window, root)
+      <span class="kw">in</span> loop (window, entry, result)</code></pre>
+                </div>
+
+                <div class="memory-copy">
+                    <ul class="plain-list">
+                        <li>
+                            <strong>Implemented.</strong> Window with header bar, box,
+                            label, button, entry, check button and list box.
+                        </li>
+                        <li>
+                            <strong>Text getters copy.</strong>
+                            <code>entry_text</code> and <code>list_selected</code> copy
+                            into a Yack buffer and retry when it is too small.
+                        </li>
+                        <li>
+                            <strong>Retained tree.</strong> Update labels and widgets in
+                            place; rebuilding every frame would lose focus and IME
+                            state.
+                        </li>
+                        <li>
+                            <strong>Handles.</strong> The window is Linear
+                            (<code>close</code> mandatory); child handles are Copy
+                            pointers owned by their container and die with the window.
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+        <section class="section" id="run" aria-labelledby="run-title">
+            <div class="section-head">
+                <p class="section-label">06. Run</p>
+                <h2 id="run-title">Build a window, or just a frame</h2>
+                <p>
+                    SDL3 and GTK4 are optional: the terminal backend has no dependency,
+                    and the test targets skip when <code>pkg-config</code> cannot find
+                    the toolkit.
+                </p>
+            </div>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="file">commands</span>
+                    <button class="copy" type="button" data-copy>Copy</button>
+                </div>
+                <pre><code><span class="term-cmd">$ ./yack build examples/layout_sdl/src/main.yack gpui_demo</span>
+<span class="term-cmd">$ ./gpui_demo                         <span class="term-dim"># SDL3 window, scale 1.0</span></span>
+<span class="term-cmd">$ ./yack build examples/layout_sdl/src/preview.yack gpui_preview</span>
+<span class="term-cmd">$ ./gpui_preview                      <span class="term-dim"># same view, terminal</span></span>
+
+<span class="term-cmd">$ ./yack build examples/layout_gtk/src/main.yack gtk_demo</span>
+<span class="term-cmd">$ ./gtk_demo                          <span class="term-dim"># GTK header bar + Cairo</span></span>
+<span class="term-cmd">$ ./yack build examples/gtk_widgets/src/main.yack gtk_widgets</span>
+<span class="term-cmd">$ ./gtk_widgets                       <span class="term-dim"># native widgets</span></span>
+
+<span class="term-cmd">$ make test-layout test-ui test-layout-sdl test-layout-gtk test-gtk-widgets</span></code></pre>
+                <p class="code-note code-note-dark">
+                    On Ubuntu, <code>libgtk-4-dev</code> can leave
+                    <code>gdk-pixbuf-2.0</code>'s pkg-config chain incomplete;
+                    <code>libtiff-dev</code> provides the missing
+                    <code>libtiff-4.pc</code>. The GTK targets skip cleanly when the
+                    toolkit is absent.
+                </p>
+            </div>
+        </section>
+
+        <section class="section state" id="limits" aria-labelledby="limits-title">
+            <div class="state-intro">
+                <p class="section-label">07. Limits</p>
+                <h2 id="limits-title">What is not there yet</h2>
+                <p>
+                    The cell canvas has no scrolling, floating elements, transitions or
+                    images yet; <code>rounded</code> is accepted and ignored, and the
+                    SDL backend still uses its 8×8 debug font. The GPUI layer assigns
+                    hit-box ids per frame, which is enough for clicks but not for
+                    retained focus.
+                </p>
+                <p>
+                    Native GTK gives real widgets, but not the system tray: GTK4 removed
+                    <code>GtkStatusIcon</code>. On Linux a tray is a D-Bus
+                    <code>StatusNotifierItem</code> (GNOME needs an extension);
+                    notifications use <code>org.freedesktop.Notifications</code>.
+                    File dialogs and the clipboard are native GTK and come next, then
+                    more widgets. The Yack compiler still targets Linux x86-64 only.
+                </p>
+                <p class="section-link">
+                    <a class="text-link" href="https://github.com/AsymetricData/yack-public/blob/feat/layout-ui/docs/layout.md">Full API and limits in docs/layout.md <span aria-hidden="true">↗</span></a>
+                </p>
+            </div>
+
+            <div class="status" role="table" aria-label="UI feature status">
+                <div class="status-row" role="row">
+                    <span role="cell">Cell layout engine</span>
+                    <span class="tag experimental" role="cell"><i aria-hidden="true"></i> Experimental</span>
+                </div>
+                <div class="status-row" role="row">
+                    <span role="cell">Terminal renderer</span>
+                    <span class="tag experimental" role="cell"><i aria-hidden="true"></i> Experimental</span>
+                </div>
+                <div class="status-row" role="row">
+                    <span role="cell">SDL3 backend</span>
+                    <span class="tag experimental" role="cell"><i aria-hidden="true"></i> Experimental</span>
+                </div>
+                <div class="status-row" role="row">
+                    <span role="cell">GTK4 canvas and native widgets</span>
+                    <span class="tag experimental" role="cell"><i aria-hidden="true"></i> Experimental</span>
+                </div>
+                <div class="status-row" role="row">
+                    <span role="cell">GPUI-style elements and messages</span>
+                    <span class="tag experimental" role="cell"><i aria-hidden="true"></i> Experimental</span>
+                </div>
+                <div class="status-row" role="row">
+                    <span role="cell">System tray, notifications, file dialogs</span>
+                    <span class="tag absent" role="cell"><i aria-hidden="true"></i> Not implemented</span>
+                </div>
+            </div>
+        </section>
+
+        <p class="section-link">
+            <a class="text-link" href="index.html">Back to Yack <span aria-hidden="true">→</span></a>
+        </p>
+    </main>
+
+    <footer class="site-footer">
+        <div class="footer-brand">
+            <img src="favicon.svg" alt="" width="26" height="26">
+            <p>Yack: an experimental functional language.<br>The layout and UI stack is experimental.</p>
+        </div>
+        <nav aria-label="Footer links">
+            <a href="index.html">Home</a>
+            <a href="https://github.com/AsymetricData/yack-public/tree/feat/layout-ui/lib/layout">Layout source</a>
+            <a href="https://github.com/AsymetricData/yack-public/blob/feat/layout-ui/docs/layout.md">Docs</a>
+            <a href="https://github.com/AsymetricData/yack-public">GitHub</a>
+        </nav>
+    </footer>
+
+    <script src="script.js"></script>
+</body>
+</html>

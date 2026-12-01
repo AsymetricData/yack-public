@@ -1,0 +1,6 @@
+[package]
+name = "ffiapp"
+version = "0.1.0"
+
+[dependencies]
+ffitest = { path = ".." }

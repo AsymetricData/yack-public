@@ -1,0 +1,26 @@
+
+
+
+
+
+
+
+
+import yack/array
+
+fun fill (xs : int array, i : int, n : int) : int array =
+    if i >= n then xs
+    else fill (array.push (xs, i * 10 + 1), i + 1, n)
+
+fun main () : unit =
+    let val values = fill (array.new (), 0, 40)
+    in
+        print_string
+            (int_to_string (array.get_int (borrow values, 0)) ^ "/" ^
+             int_to_string (array.get_int (borrow values, 4)) ^ "/" ^
+             int_to_string (array.get_int (borrow values, 8)) ^ "/" ^
+             int_to_string (array.get_int (borrow values, 16)) ^ "/" ^
+             int_to_string (array.get_int (borrow values, 32)) ^ "/" ^
+             int_to_string (array.get_int (borrow values, 39)) ^ "/" ^
+             int_to_string (array.length (borrow values)))
+    end

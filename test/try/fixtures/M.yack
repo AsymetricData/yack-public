@@ -1,0 +1,13 @@
+
+
+type t = int
+
+fun try_none () : t = 0
+
+fun try_error (message : string) : t = 1
+
+fun get_option (flag : bool) : int option =
+    if flag then Some (7) else None
+
+fun get_result (flag : bool) : int result =
+    if flag then Ok (8) else Error ("bad")

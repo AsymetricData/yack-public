@@ -1,0 +1,10 @@
+fun f (x : int) : int result = Ok (x)
+
+fun apply (callback : int -> int) : int = callback (1)
+
+fun run (x : int) : int result =
+    let val y = apply (z => let val w = f (z)? in w end)
+    in f (y)
+    end
+
+fun main () : unit = ()

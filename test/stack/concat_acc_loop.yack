@@ -1,0 +1,15 @@
+
+
+
+
+fun grow (n : int, acc : string) : string =
+    if n <= 0 then acc
+    else grow (n - 1, acc ^ "0123456789abcdef0123456789abcdef")
+
+fun main () : unit =
+    let val a = grow (1000000, "")
+        val n = string_length (borrow a)
+        val b = grow (1000000, "")
+        val m = string_length (borrow b)
+    in print_int (n + m)
+    end

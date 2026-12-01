@@ -1,0 +1,61 @@
+
+
+
+
+
+
+fun outer_step (n : int) : int result =
+    if n > 0 then Ok (n + 1) else Error ("outer-step")
+
+fun option_step (n : int) : int option =
+    if n > 0 then Some (n * 2) else None
+
+fun local_step (value : int) : int option =
+    let val a = option_step (value)?
+    in Some (a + 1)
+    end
+
+fun outer (n : int) : int result =
+    let fun nested_option (value : int) : int option =
+            let val a = option_step (value)?
+            in Some (a + 1)
+            end
+        val shift = (x => x + 1)
+        val first = outer_step (n)?
+        val second = nested_option (first)
+    in
+        case second of
+            Some (v) => Ok (v + shift (0))
+          | None => Error ("local-none")
+    end
+
+fun nested_none (n : int) : int result =
+    let fun inner (value : int) : int option =
+            let val a = option_step (value)?
+            in Some (a)
+            end
+        val out = inner (n)
+    in
+        case out of
+            Some (v) => Ok (v)
+          | None => Error ("local-none")
+    end
+
+fun show (r : int result) : unit =
+    case r of
+        Ok (n) => print_int (n)
+      | Error (e) => print_string (e)
+
+fun show_option (r : int option) : unit =
+    case r of
+        Some (n) => print_int (n)
+      | None => print_string ("none")
+
+fun main () : unit =
+    let val _ = show (outer (4))
+        val _ = show_option (local_step (3))
+        val _ = show (outer (0))
+        val _ = show (nested_none (0))
+        val _ = show (nested_none (2))
+    in ()
+    end

@@ -1,0 +1,60 @@
+
+
+
+type point = { x : int, y : int, label : string }
+type small : Copy = { a : int, b : int }
+type box = { id : int, inner : small }
+
+fun mk (n : int) : point = { label = "p", x = n, y = n * 2 }
+fun mkbox (n : int) : box = { id = n, inner = { a = n, b = n + 1 } }
+fun traced (n : int) : int = let val _ = print_int (n) in n end
+
+fun main () : unit =
+    let
+
+        val p1 = mk (1)
+        val q1 = { p1 with x = p1.x + 1 }
+        val _ = print_int (q1.x)
+
+
+        val p2 = mk (2)
+        val q2 = { p2 with label = p2.label ^ "!" }
+        val _ = print_string (q2.label)
+
+
+        val p3 = mk (3)
+        val q3 = { p3 with x = 30, y = 60 }
+        val _ = print_int (q3.x + q3.y)
+        val p3b = mk (3)
+        val q3b = { p3b with y = p3b.x + 10, x = p3b.y + 20 }
+        val _ = print_int (q3b.x * 100 + q3b.y)
+
+
+        val q4 = { mk (4) with x = 40 }
+        val _ = print_int (q4.x)
+
+
+
+
+        val b = mkbox (5)
+        val inner = b.inner
+        val b2 = { b with inner = { inner with a = 50 } }
+        val _ = print_int (b2.inner.a + b2.inner.b)
+
+
+        val b3 = mkbox (6)
+        val b4 = { b3 with inner = { a = b3.inner.a + 1, b = b3.inner.b + 1 } }
+        val _ = print_int (b4.inner.a * 100 + b4.inner.b)
+
+
+        val p7 = mk (7)
+        val other = mk (70)
+        val q7 = { p7 with x = let val p7 = other in p7.x end }
+        val _ = print_int (q7.x)
+
+
+
+        val p8 = mk (8)
+        val q8 = { p8 with y = traced (7), x = traced (8) }
+        val _ = print_int (q8.x + q8.y)
+    in () end

@@ -1,0 +1,23 @@
+
+
+import yack/channel
+
+fun label (poll) : string =
+    case poll of
+        channel.Message value => "Message " ^ int_to_string (value)
+      | channel.Empty => "Empty"
+      | channel.Ended => "Ended"
+
+fun main () =
+    case channel.create (2) of
+        Error message => print_string (message)
+      | Ok (tx, rx) =>
+            let
+                val first = label (channel.try_recv (&rx))
+                val _ = channel.send (&tx, 7)
+                val second = label (channel.try_recv (&rx))
+                val _ = channel.close_sender (tx)
+                val third = label (channel.try_recv (&rx))
+                val _ = channel.close_receiver (rx)
+            in print_string (first ^ " " ^ second ^ " " ^ third)
+            end

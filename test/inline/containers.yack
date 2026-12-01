@@ -1,0 +1,18 @@
+
+
+fun main () =
+    let val xs : string option array = array_new ()
+        val _ = array_push (xs, Some ("x" ^ "1"))
+        val _ = array_push (xs, None)
+        val _ = array_push (xs, Some ("x3"))
+        val first = array_take (xs, 0)
+        val _ = case first of Some (s) => print_string (s) | None => print_string ("none")
+        val _ = case array_take (xs, 1) of Some (s) => print_string (s) | None => print_string ("none")
+        val m : int option map = map_new ()
+        val _ = map_set (m, "a", Some (1))
+        val _ = map_set (m, "b", None)
+        val _ = map_set (m, "a", Some (5))
+        val _ = case map_get_borrow_view (&m, "a") of Some (v) => print_string (int_to_string (v)) | _ => print_string ("?")
+        val _ = case map_get_borrow_view (&m, "b") of None => print_string ("b none") | _ => print_string ("?")
+    in print_string (int_to_string (array_length (xs)))
+    end

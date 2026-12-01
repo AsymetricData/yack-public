@@ -1,0 +1,9 @@
+
+
+
+fun store (f : !(unit -> int)) : int =
+    let val { cb = g } = { cb = f }
+    in g (())
+    end
+
+fun main () = print_int (store (x => 1))

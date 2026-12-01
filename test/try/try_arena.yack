@@ -1,0 +1,38 @@
+
+
+
+
+
+fun check (label : string, n : int) : int result =
+    if n > 0 then Ok (n) else Error (label)
+
+
+fun first_binding (msg : string, n : int) : string result =
+    arena
+        val a = check ("x" ^ msg, n)?
+    in Ok (int_to_string (a))
+    end
+
+
+
+fun middle_binding (msg : string, n : int) : string result =
+    arena
+        val a = check ("y" ^ msg, n)?
+        val padding = "pad" ^ "ding"
+        val b = check ("z" ^ padding, 2 - a)?
+    in Ok (int_to_string (b))
+    end
+
+fun show (r : string result) : unit =
+    case r of
+        Ok (v) => print_string (v)
+      | Error (e) => print_string (e)
+
+fun main () : unit =
+    let val _ = show (first_binding ("m", 0))
+        val _ = show (first_binding ("m", 5))
+        val _ = show (middle_binding ("m", 1))
+        val _ = show (middle_binding ("m", 3))
+        val _ = show (middle_binding ("m", 0))
+    in ()
+    end

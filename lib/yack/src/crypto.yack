@@ -1,0 +1,465 @@
+import yack/array
+import yack/string
+
+(* Masque d'un mot de 32 bits. *)
+fun mask32 () : int64 = 4294967295
+
+(* Addition modulo 2^32 de deux mots de 32 bits.
+   - `left` : premier mot, entre 0 et 2^32-1.
+   - `right` : second mot, entre 0 et 2^32-1. *)
+fun add32 (left : int64, right : int64) : int64 =
+    (left + right) land mask32 ()
+
+(* Rotation à droite dans un mot de 32 bits.
+   - `value` : mot de 32 bits.
+   - `count` : nombre de bits, de 1 à 31. *)
+fun rotr (value : int64, count : int64) : int64 =
+    ((value lsr count) lor (value lsl (32 - count))) land mask32 ()
+
+(* Petite sigma0 de SHA-256 sur un mot de 32 bits.
+   - `value` : mot de 32 bits. *)
+fun sigma0 (value : int64) : int64 =
+    rotr (value, 7) lxor rotr (value, 18) lxor (value lsr 3)
+
+(* Petite sigma1 de SHA-256 sur un mot de 32 bits.
+   - `value` : mot de 32 bits. *)
+fun sigma1 (value : int64) : int64 =
+    rotr (value, 17) lxor rotr (value, 19) lxor (value lsr 10)
+
+(* Grande Sigma0 de SHA-256 sur un mot de 32 bits.
+   - `value` : mot de 32 bits. *)
+fun big0 (value : int64) : int64 =
+    rotr (value, 2) lxor rotr (value, 13) lxor rotr (value, 22)
+
+(* Grande Sigma1 de SHA-256 sur un mot de 32 bits.
+   - `value` : mot de 32 bits. *)
+fun big1 (value : int64) : int64 =
+    rotr (value, 6) lxor rotr (value, 11) lxor rotr (value, 25)
+
+(* Ch de SHA-256 : les bits de `x` choisissent `y` ou `z`.
+   - `x` : mot de sélection.
+   - `y` : mot choisi quand le bit de `x` est à 1.
+   - `z` : mot choisi quand le bit de `x` est à 0. *)
+fun choose (x : int64, y : int64, z : int64) : int64 =
+    (x land y) lxor ((x lxor mask32 ()) land z)
+
+(* Maj de SHA-256 : majorité bit à bit des trois mots.
+   - `x` : premier mot.
+   - `y` : deuxième mot.
+   - `z` : troisième mot. *)
+fun majority (x : int64, y : int64, z : int64) : int64 =
+    (x land y) lxor (x land z) lxor (y land z)
+
+(* État de hachage : huit mots de 32 bits, recopiés par valeur. *)
+type state : Copy =
+    { a : int64, b : int64, c : int64, d : int64
+    , e : int64, f : int64, g : int64, h : int64 }
+
+(* Valeur initiale de SHA-256 (racines carrées des huit premiers premiers). *)
+fun initial_state () : state =
+    { a = 1779033703, b = 3144134277, c = 1013904242, d = 2773480762
+    , e = 1359893119, f = 2600822924, g = 528734635, h = 1541459225 }
+
+(* Constante de tour de SHA-256, avec son écriture hexadécimale.
+   - `index` : numéro du tour, de 0 à 63 ; hors de cette plage, 0. *)
+fun round_constant (index : int) : int64 =
+    case index of
+        0 => 1116352408
+      | 1 => 1899447441
+      | 2 => 3049323471
+      | 3 => 3921009573
+      | 4 => 961987163
+      | 5 => 1508970993
+      | 6 => 2453635748
+      | 7 => 2870763221
+      | 8 => 3624381080
+      | 9 => 310598401
+      | 10 => 607225278
+      | 11 => 1426881987
+      | 12 => 1925078388
+      | 13 => 2162078206
+      | 14 => 2614888103
+      | 15 => 3248222580
+      | 16 => 3835390401
+      | 17 => 4022224774
+      | 18 => 264347078
+      | 19 => 604807628
+      | 20 => 770255983
+      | 21 => 1249150122
+      | 22 => 1555081692
+      | 23 => 1996064986
+      | 24 => 2554220882
+      | 25 => 2821834349
+      | 26 => 2952996808
+      | 27 => 3210313671
+      | 28 => 3336571891
+      | 29 => 3584528711
+      | 30 => 113926993
+      | 31 => 338241895
+      | 32 => 666307205
+      | 33 => 773529912
+      | 34 => 1294757372
+      | 35 => 1396182291
+      | 36 => 1695183700
+      | 37 => 1986661051
+      | 38 => 2177026350
+      | 39 => 2456956037
+      | 40 => 2730485921
+      | 41 => 2820302411
+      | 42 => 3259730800
+      | 43 => 3345764771
+      | 44 => 3516065817
+      | 45 => 3600352804
+      | 46 => 4094571909
+      | 47 => 275423344
+      | 48 => 430227734
+      | 49 => 506948616
+      | 50 => 659060556
+      | 51 => 883997877
+      | 52 => 958139571
+      | 53 => 1322822218
+      | 54 => 1537002063
+      | 55 => 1747873779
+      | 56 => 1955562222
+      | 57 => 2024104815
+      | 58 => 2227730452
+      | 59 => 2361852424
+      | 60 => 2428436474
+      | 61 => 2756734187
+      | 62 => 3204031479
+      | 63 => 3329325298
+      | _ => 0
+
+(* Soixante-quatre tours de compression sur un bloc déjà étendu.
+   - `w` : les 64 mots du bloc, empruntés et non consommés.
+   - `index` : tour courant, de 0 à 63.
+   - `a` `b` `c` `d` `e` `f` `g` `h` : l'état de travail, recopié d'un tour
+     à l'autre. *)
+fun rounds
+        (w : &int64 array, index : int,
+         a : int64, b : int64, c : int64, d : int64,
+         e : int64, f : int64, g : int64, h : int64) : state =
+    if index = 64 then
+        { a = a, b = b, c = c, d = d, e = e, f = f, g = g, h = h }
+    else
+        val temp1 =
+            add32 (add32 (add32 (h, big1 (e)), choose (e, f, g)),
+                   add32 (round_constant (index),
+                          array_kernel_load (w, index)))
+        val temp2 = add32 (big0 (a), majority (a, b, c))
+        in
+            rounds ( w, index + 1, add32 (temp1, temp2), a, b, c,
+                     add32 (d, temp1), e, f, g )
+        end
+
+(* Comprime un bloc dans l'état : les 64 tours, puis l'addition à l'état.
+   - `w` : les 64 mots du bloc étendu.
+   - `state` : l'état avant le bloc, recopié par valeur. *)
+fun compress_block (w : &int64 array, state : state) : state =
+    val out =
+        rounds ( w, 0, state.a, state.b, state.c, state.d
+               , state.e, state.f, state.g, state.h )
+    in
+        { a = add32 (state.a, out.a), b = add32 (state.b, out.b)
+        , c = add32 (state.c, out.c), d = add32 (state.d, out.d)
+        , e = add32 (state.e, out.e), f = add32 (state.f, out.f)
+        , g = add32 (state.g, out.g), h = add32 (state.h, out.h)
+        }
+    end
+
+(* Longueur du message rembourré : un `1` puis des zéros, et la longueur en
+   bits sur huit octets, jusqu'au multiple de 64 suivant.
+   - `length` : longueur du message en octets. *)
+fun padded_length (length : int) : int =
+    val tail = length % 64
+    in
+        if tail < 56 then length + (64 - tail) else length + (128 - tail)
+    end
+
+(* Octet du message rembourré. Les octets du message viennent de `message`,
+   puis viennent `0x80`, les zéros, et la longueur en bits (big-endian) qui
+   inclut `prefix_bytes` octets déjà hachés devant.
+   - `message` : le message, non consommé.
+   - `length` : sa longueur en octets.
+   - `virtual_length` : longueur rembourrée, multiple de 64.
+   - `prefix_bytes` : octets déjà comprimés devant le message (0 ou 64).
+   - `index` : indice de l'octet cherché, dans le message rembourré. *)
+fun message_byte
+        (message : &string, length : int, virtual_length : int,
+         prefix_bytes : int, index : int) : int64 =
+    if index < length then
+        int_to_int64 (string.char_at_unchecked (message, index))
+    else if index = length then
+        int_to_int64 (128)
+    else if index < virtual_length - 8 then
+        int_to_int64 (0)
+    else
+        val bits = int_to_int64 (prefix_bytes + length) * 8
+        val slot = index - (virtual_length - 8)
+        in
+            (bits lsr (8 * (7 - slot))) land 255
+        end
+
+(* Mot big-endian d'un bloc. `full` dit que les 64 octets du bloc sont tous
+   dans le message : le chemin rapide lit alors les quatre octets sans
+   passer par le rembourrage.
+   - `message` : le message, non consommé.
+   - `length` : sa longueur en octets.
+   - `virtual_length` : longueur rembourrée, multiple de 64.
+   - `prefix_bytes` : octets déjà comprimés devant le message.
+   - `full` : vrai quand le bloc ne contient que des octets du message.
+   - `block` : numéro du bloc, à partir de 0.
+   - `word` : numéro du mot dans le bloc, de 0 à 15. *)
+fun block_word
+        (message : &string, length : int, virtual_length : int,
+         prefix_bytes : int, full : bool, block : int, word : int) : int64 =
+    val base = block * 64 + word * 4 in
+    if full then
+        (int_to_int64 (string.char_at_unchecked (message, base)) lsl 24) lor
+        (int_to_int64 (string.char_at_unchecked (message, base + 1)) lsl 16) lor
+        (int_to_int64 (string.char_at_unchecked (message, base + 2)) lsl 8) lor
+        int_to_int64 (string.char_at_unchecked (message, base + 3))
+    else
+        let
+            fun byte (offset : int) : int64 =
+                message_byte (message, length, virtual_length,
+                              prefix_bytes, base + offset)
+        in
+            (byte (0) lsl 24) lor (byte (1) lsl 16) lor
+            (byte (2) lsl 8) lor byte (3)
+        end
+    end
+
+(* Remplit les 16 premiers mots de la fenêtre. Les indices vont de 0 à 15 :
+   l'écriture directe au noyau est sûre et évite un contrôle par mot.
+   - `w` : la fenêtre de 64 mots, consommée puis rendue.
+   - `message` : le message, non consommé.
+   - `length` : sa longueur en octets.
+   - `virtual_length` : longueur rembourrée, multiple de 64.
+   - `prefix_bytes` : octets déjà comprimés devant le message.
+   - `full` : vrai quand le bloc ne contient que des octets du message.
+   - `block` : numéro du bloc à lire.
+   - `index` : mot courant, de 0 à 15. *)
+fun fill_words
+        (w : int64 array, message : &string, length : int,
+         virtual_length : int, prefix_bytes : int, full : bool, block : int,
+         index : int) : int64 array =
+    if index = 16 then w
+    else
+        val _ =
+            array_kernel_write
+                ( w, index
+                , block_word (message, length, virtual_length,
+                              prefix_bytes, full, block, index) )
+        in
+            fill_words ( w, message, length, virtual_length, prefix_bytes,
+                         full, block, index + 1 )
+        end
+
+(* Étend les mots 16 à 63 : W[t] dépend de W[t-2], W[t-7], W[t-15] et
+   W[t-16]. Les indices restent dans 0..63 : accès direct au noyau.
+   - `w` : la fenêtre de 64 mots, consommée puis rendue.
+   - `index` : mot courant, de 16 à 63. *)
+fun extend_words (w : int64 array, index : int) : int64 array =
+    if index = 64 then w
+    else
+        val value =
+            add32
+                ( add32
+                    ( add32
+                        ( sigma1 (array_kernel_load (borrow w, index - 2))
+                        , array_kernel_load (borrow w, index - 7) )
+                    , sigma0 (array_kernel_load (borrow w, index - 15)) )
+                , array_kernel_load (borrow w, index - 16) )
+        val _ = array_kernel_write (w, index, value)
+        in
+            extend_words (w, index + 1)
+        end
+
+(* Hache le bloc de préfixe (64 octets bruts, sans rembourrage), s'il y en a
+   un. HMAC s'en sert pour le bloc `ipad`/`opad`.
+   - `prefix` : le bloc de préfixe, non consommé.
+   - `prefix_bytes` : 64 pour hacher le bloc, 0 pour ne rien faire.
+   - `state` : l'état de départ. *)
+fun digest_prefix
+        (prefix : &string, prefix_bytes : int, state : state) : state =
+    if prefix_bytes = 0 then state
+    else
+        val schedule =
+            fill_words ( array.make_uninit (64), prefix
+                       , prefix_bytes, prefix_bytes, 0, true, 0, 0 )
+        val schedule = extend_words (schedule, 16)
+        in
+            compress_block (borrow schedule, state)
+        end
+
+(* Comprime les blocs du message rembourré, du bloc courant au dernier.
+   - `message` : le message, non consommé.
+   - `length` : sa longueur en octets.
+   - `virtual_length` : longueur rembourrée, multiple de 64.
+   - `prefix_bytes` : octets déjà comprimés devant le message.
+   - `block` : numéro du bloc courant.
+   - `block_count` : nombre total de blocs du message rembourré.
+   - `state` : l'état au début du bloc courant. *)
+fun digest_blocks
+        (message : &string, length : int, virtual_length : int,
+         prefix_bytes : int, block : int, block_count : int,
+         state : state) : state =
+    if block = block_count then state
+    else
+        (* Dernier bloc partiel ? Il est le seul à passer par le
+           rembourrage virtuel. *)
+        val full = (block + 1) * 64 <= length
+        val schedule =
+            fill_words ( array.make_uninit (64), message
+                       , length, virtual_length, prefix_bytes, full
+                       , block, 0 )
+        val schedule = extend_words (schedule, 16)
+        val state = compress_block (borrow schedule, state)
+        in
+            digest_blocks ( message, length, virtual_length, prefix_bytes
+                          , block + 1, block_count, state )
+        end
+
+(* Rend les quatre octets big-endian de `value`, ajoutés à `acc`. *)
+fun word_bytes (value : int64, acc : string) : string =
+    acc ^
+    string_of_char (int64_to_int ((value lsr 24) land 255)) ^
+    string_of_char (int64_to_int ((value lsr 16) land 255)) ^
+    string_of_char (int64_to_int ((value lsr 8) land 255)) ^
+    string_of_char (int64_to_int (value land 255))
+
+(* Rend l'empreinte brute de 32 octets d'un état.
+   - `state` : les huit mots de l'empreinte. *)
+fun state_bytes (state : state) : string =
+    val acc = word_bytes (state.a, "")
+    val acc = word_bytes (state.b, acc)
+    val acc = word_bytes (state.c, acc)
+    val acc = word_bytes (state.d, acc)
+    val acc = word_bytes (state.e, acc)
+    val acc = word_bytes (state.f, acc)
+    val acc = word_bytes (state.g, acc)
+    in
+        word_bytes (state.h, acc)
+    end
+
+(* SHA-256 de `message` suivi de `prefix`, un bloc complet déjà comprimé
+   avant le message. Le rembourrage ne porte que sur `message`, mais la
+   longueur en bits compte aussi `prefix`. Rendre `prefix` vide donne le
+   SHA-256 ordinaire ; c'est le point d'entrée de HMAC. *)
+fun digest_with_prefix (prefix : &string, message : &string) : string =
+    val prefix_bytes = string.length (prefix)
+    val length = string.length (message)
+    val virtual_length = padded_length (length)
+    val state = digest_prefix (prefix, prefix_bytes, initial_state ())
+    in
+        state_bytes
+            ( digest_blocks
+                ( message, length, virtual_length, prefix_bytes, 0
+                , virtual_length / 64, state ) )
+    end
+
+(* SHA-256 de `message` : l'empreinte brute, 32 octets. *)
+fun sha256 (message : &string) : string =
+    digest_with_prefix (borrow "", message)
+
+(* Bloc de 64 octets d'une clé HMAC : les `length` premiers octets de `key`,
+   puis des zéros, chaque octet xoré avec `pad` (`0x36` ou `0x5c`). *)
+fun pad_key (key : &string, length : int, pad : int) : string =
+    let
+        fun loop (index : int, acc : string) : string =
+            if index = 64 then acc
+            else
+                val byte =
+                    if index < length then
+                        string.char_at_unchecked (key, index)
+                    else 0
+                in
+                    loop (index + 1, acc ^ string_of_char (byte lxor pad))
+                end
+    in
+        loop (0, "")
+    end
+
+(* HMAC-SHA256 de `message` sous `key` : 32 octets. Une clé de plus de
+   64 octets est d'abord hachée, comme le veut la RFC 2104. *)
+fun hmac_sha256 (key : &string, message : &string) : string =
+    val key_length = string.length (key)
+    val hashed = if key_length > 64 then sha256 (key) else string_copy (key)
+    val length = if key_length > 64 then 32 else key_length
+    val ipad = pad_key (borrow hashed, length, 54)
+    val inner = digest_with_prefix (borrow ipad, message)
+    val opad = pad_key (borrow hashed, length, 92)
+    in
+        digest_with_prefix (borrow opad, borrow inner)
+    end
+
+(* Vérifie un tag HMAC-SHA256 sans fuite de temps : la comparaison ne
+   s'arrête pas au premier octet différent, donc un attaquant ne peut pas
+   reconstruire le tag octet par octet à partir du temps de réponse.
+   - `key` : la clé secrète, de 0 à 2 Gio.
+   - `message` : le message authentifié.
+   - `tag` : le tag reçu, 32 octets pour une valeur correcte.
+
+   Retourne `true` seulement si `tag` est le HMAC du message ; un tag de
+   longueur différente rend `false` (la longueur est publique). *)
+fun hmac_sha256_verify (key : &string, message : &string, tag : &string) : bool =
+    val digest = hmac_sha256 (key, message)
+    in string.eq_constant_time (borrow digest, tag) end
+
+(* Alphabet base64url : `+` et `/` sont remplacés par `-` et `_`. *)
+fun alphabet () : string =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+
+(* Caractère base64url d'une valeur de 0 à 63.
+   - `value` : six bits à encoder. *)
+fun digit (value : int) : string =
+    val letters = alphabet ()
+    in string.slice (borrow letters, value, value + 1) end
+
+(* Encode en base64url sans remplissage, trois octets à la fois.
+   - `data` : les octets à encoder, non consommés.
+   - `index` : premier octet non encore encodé.
+   - `size` : nombre d'octets à encoder.
+   - `acc` : la sortie déjà produite, possédée et rendue. *)
+fun encode_groups
+        (data : &string, index : int, size : int, acc : string) : string =
+    if index + 3 <= size then
+        val a = string.char_at_unchecked (data, index)
+        val b = string.char_at_unchecked (data, index + 1)
+        val c = string.char_at_unchecked (data, index + 2)
+        val packed = a * 65536 + b * 256 + c
+        in
+            encode_groups
+                ( data, index + 3, size
+                , acc ^ digit (packed / 262144) ^
+                  digit ((packed / 4096) % 64) ^
+                  digit ((packed / 64) % 64) ^ digit (packed % 64)
+                )
+        end
+    else if index + 1 = size then
+        val a = string.char_at_unchecked (data, index)
+        in
+            acc ^ digit (a / 4) ^ digit ((a % 4) * 16)
+        end
+    else if index + 2 = size then
+        val a = string.char_at_unchecked (data, index)
+        val b = string.char_at_unchecked (data, index + 1)
+        val packed = a * 256 + b
+        in
+            acc ^ digit (packed / 1024) ^
+                digit ((packed / 16) % 64) ^ digit ((packed % 16) * 4)
+        end
+    else acc
+
+(* Base64url sans remplissage de `value` (les octets sont encodés tels
+   quels, la chaîne n'est pas réinterprétée). *)
+fun base64url (value : &string) : string =
+    encode_groups (value, 0, string.length (value), "")
+
+(* Signature JWT HS256 : HMAC-SHA256 puis base64url, sans remplissage.
+   - `key` : la clé secrète, de 0 à 2 Gio.
+   - `message` : le message authentifié. *)
+fun hmac_sha256_base64url (key : &string, message : &string) : string =
+    val digest = hmac_sha256 (key, message)
+    in base64url (borrow digest) end

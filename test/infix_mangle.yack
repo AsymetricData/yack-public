@@ -1,0 +1,13 @@
+
+
+fun (<+>) (a : int, b : int) : int = a + b
+fun (<->) (a : int, b : int) : int = a - b
+
+fun main () : unit =
+    let
+        val sum = 10 <+> 4
+        val difference = 10 <-> 4
+    in
+        print_string
+            (int_to_string (sum) ^ "|" ^ int_to_string (difference))
+    end

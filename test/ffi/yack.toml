@@ -1,0 +1,13 @@
+[package]
+name = "ffitest"
+version = "0.1.0"
+unsafe-extern = true
+
+[native.ffitest]
+sources = ["ffitest.c"]
+
+[native.missingpkg]
+pkg-config = "nexistepas"
+
+[native.badkey]
+sorces = ["ffitest.c"]

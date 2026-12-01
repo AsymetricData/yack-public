@@ -1,0 +1,9 @@
+import yack/string
+
+
+
+fun main () =
+    let val text = string.repeat (borrow "a\"b\n\${", 20000)
+        val quoted = string.quote (borrow text)
+    in print_int (string.length (borrow quoted))
+    end

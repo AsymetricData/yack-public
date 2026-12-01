@@ -1,0 +1,60 @@
+
+
+
+import yack/fs
+import yack/sqlite as Sqlite
+
+fun count_fds () : int =
+    case fs.list_dir (borrow "/proc/self/fd") of
+        Ok (entries) => list_length (entries)
+      | Error (_) => -1
+
+fun cycle (remaining : int) : unit =
+    if remaining <= 0 then ()
+    else
+        case Sqlite.open (":memory:") of
+            Error message =>
+                let val _ = print_string (message)
+                in cycle (remaining - 1) end
+          | Ok db =>
+                let
+                    val _ =
+                        Sqlite.exec
+                            (&db, "create table t(x integer); insert into t values (1);")
+                in
+                    let val status =
+                            case Sqlite.prepare (&db, "select x from t;") of
+                                Error message =>
+                                    let val _ = print_string (message)
+                                    in -1 end
+                              | Ok statement =>
+                                    let val code = Sqlite.step (&statement)
+                                        val _ =
+                                            if code = 100 then ()
+                                            else print_string ("step failed")
+                                    in
+                                        let val _ = Sqlite.finalize (statement)
+                                        in code end
+                                    end
+                        val _ =
+                            if status = 100 then () else print_string ("cycle failed")
+                        val _ = Sqlite.close (db)
+                    in
+                        cycle (remaining - 1)
+                    end
+                end
+
+fun failed_open () : int =
+    case Sqlite.open ("/no/such/dir/yack-sql-alloc/db.sqlite") of
+        Error _ => 0
+      | Ok db => let val _ = Sqlite.close (db) in 1 end
+
+fun main () =
+    let val before = count_fds ()
+        val _ = cycle (100)
+        val failure = failed_open ()
+        val after = count_fds ()
+    in
+        let val _ = print_int (failure)
+        in print_int (after - before) end
+    end

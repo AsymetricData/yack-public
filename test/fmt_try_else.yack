@@ -1,0 +1,24 @@
+fun get () : int option = None
+
+fun get_result (flag : bool) : int result =
+    if flag then Ok (1) else Error ("bad")
+
+fun plain () : int =
+    let val x = get () ?: 0
+    in x
+    end
+
+fun binding () : int =
+    let val x = get_result (false) ?: err => string_length (borrow err)
+    in x
+    end
+
+fun ignored () : int =
+    let val x = get_result (false) ?: _ => 9
+    in x
+    end
+
+fun piped (n : int) : int =
+    let val x = n |> get_result ?: 0
+    in x
+    end

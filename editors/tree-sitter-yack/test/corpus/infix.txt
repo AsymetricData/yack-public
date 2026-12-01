@@ -1,0 +1,350 @@
+======================================
+User operator declaration and call
+======================================
+
+fun (<+>) (a : int, b : int) : int = a + b
+
+fun main () : unit = print_int (2 <+> 3)
+
+---
+
+(source_file
+  (function_declaration
+    (operator_name
+      (operator))
+    (parameter_list
+      (parameter
+        (pattern
+          (variable_pattern
+            (identifier)))
+        (type
+          (primitive_type)))
+      (parameter
+        (pattern
+          (variable_pattern
+            (identifier)))
+        (type
+          (primitive_type))))
+    (type
+      (primitive_type))
+    (expression
+      (binary_expression
+        (expression
+          (postfix_expression
+            (primary_expression
+              (identifier))))
+        (expression
+          (postfix_expression
+            (primary_expression
+              (identifier)))))))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (type
+      (primitive_type))
+    (expression
+      (postfix_expression
+        (primary_expression
+          (identifier))
+        (arguments
+          (expression
+            (binary_expression
+              (expression
+                (postfix_expression
+                  (primary_expression
+                    (integer))))
+              (expression
+                (postfix_expression
+                  (primary_expression
+                    (integer)))))))))))
+
+======================================
+Operator precedence by first character
+======================================
+
+fun main () : unit =
+    let val x = 2 <+> 3 *** 4
+    in print_int (x)
+    end
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (type
+      (primitive_type))
+    (expression
+      (let_expression
+        (value_binding
+          (pattern
+            (variable_pattern
+              (identifier)))
+          (expression
+            (binary_expression
+              (expression
+                (postfix_expression
+                  (primary_expression
+                    (integer))))
+              (expression
+                (binary_expression
+                  (expression
+                    (postfix_expression
+                      (primary_expression
+                        (integer))))
+                  (expression
+                    (postfix_expression
+                      (primary_expression
+                        (integer)))))))))
+        (expression
+          (postfix_expression
+            (primary_expression
+              (identifier))
+            (arguments
+              (expression
+                (postfix_expression
+                  (primary_expression
+                    (identifier)))))))))))
+
+======================================
+Operator as a value
+======================================
+
+fun apply (f : (int, int) -> int, a : int, b : int) : int = f (a, b)
+fun main () : unit = print_int (apply ((<+>), 2, 3))
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter
+        (pattern
+          (variable_pattern
+            (identifier)))
+        (type
+          (function_type
+            (parenthesized_type
+              (type
+                (primitive_type))
+              (type
+                (primitive_type)))
+            (type
+              (primitive_type)))))
+      (parameter
+        (pattern
+          (variable_pattern
+            (identifier)))
+        (type
+          (primitive_type)))
+      (parameter
+        (pattern
+          (variable_pattern
+            (identifier)))
+        (type
+          (primitive_type))))
+    (type
+      (primitive_type))
+    (expression
+      (postfix_expression
+        (primary_expression
+          (identifier))
+        (arguments
+          (expression
+            (postfix_expression
+              (primary_expression
+                (identifier))))
+          (expression
+            (postfix_expression
+              (primary_expression
+                (identifier))))))))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (type
+      (primitive_type))
+    (expression
+      (postfix_expression
+        (primary_expression
+          (identifier))
+        (arguments
+          (expression
+            (postfix_expression
+              (primary_expression
+                (identifier))
+              (arguments
+                (expression
+                  (postfix_expression
+                    (primary_expression
+                      (operator_name
+                        (operator)))))
+                (expression
+                  (postfix_expression
+                    (primary_expression
+                      (integer))))
+                (expression
+                  (postfix_expression
+                    (primary_expression
+                      (integer))))))))))))
+
+======================================
+Star operator spelled with spaces
+======================================
+
+fun ( *** ) (a : int, b : int) : int = a * b
+fun main () : unit = print_int (2 *** 3)
+
+---
+
+(source_file
+  (function_declaration
+    (operator_name
+      (operator))
+    (parameter_list
+      (parameter
+        (pattern
+          (variable_pattern
+            (identifier)))
+        (type
+          (primitive_type)))
+      (parameter
+        (pattern
+          (variable_pattern
+            (identifier)))
+        (type
+          (primitive_type))))
+    (type
+      (primitive_type))
+    (expression
+      (binary_expression
+        (expression
+          (postfix_expression
+            (primary_expression
+              (identifier))))
+        (expression
+          (postfix_expression
+            (primary_expression
+              (identifier)))))))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (type
+      (primitive_type))
+    (expression
+      (postfix_expression
+        (primary_expression
+          (identifier))
+        (arguments
+          (expression
+            (binary_expression
+              (expression
+                (postfix_expression
+                  (primary_expression
+                    (integer))))
+              (expression
+                (postfix_expression
+                  (primary_expression
+                    (integer)))))))))))
+
+======================================
+Imported operator with alias
+======================================
+
+import geom.{(<+>) as (<++>)}
+
+fun main () : unit = print_int ((<++>) (2, 3))
+
+---
+
+(source_file
+  (import_declaration
+    (module_path
+      (identifier))
+    (import_list
+      (import_item
+        (operator_name
+          (operator))
+        (operator_name
+          (operator)))))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (type
+      (primitive_type))
+    (expression
+      (postfix_expression
+        (primary_expression
+          (identifier))
+        (arguments
+          (expression
+            (postfix_expression
+              (primary_expression
+                (operator_name
+                  (operator)))
+              (arguments
+                (expression
+                  (postfix_expression
+                    (primary_expression
+                      (integer))))
+                (expression
+                  (postfix_expression
+                    (primary_expression
+                      (integer))))))))))))
+
+======================================
+Empty bytes pattern is not an operator
+======================================
+
+fun main (b : bytes) : unit =
+    case b of
+        <<>> => print_int (0)
+      | <<1>> => print_int (1)
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter
+        (pattern
+          (variable_pattern
+            (identifier)))
+        (type
+          (type_identifier
+            (identifier)))))
+    (type
+      (primitive_type))
+    (expression
+      (case_expression
+        (expression
+          (postfix_expression
+            (primary_expression
+              (identifier))))
+        (case_branch
+          (pattern
+            (bytes_pattern))
+          (expression
+            (postfix_expression
+              (primary_expression
+                (identifier))
+              (arguments
+                (expression
+                  (postfix_expression
+                    (primary_expression
+                      (integer))))))))
+        (case_branch
+          (pattern
+            (bytes_pattern
+              (integer)))
+          (expression
+            (postfix_expression
+              (primary_expression
+                (identifier))
+              (arguments
+                (expression
+                  (postfix_expression
+                    (primary_expression
+                      (integer))))))))))))

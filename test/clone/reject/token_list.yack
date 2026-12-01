@@ -1,0 +1,6 @@
+fun main () =
+    let val token = new_token ()
+        val values = Cons ((token, Nil))
+        val copy = clone (&values)
+    in print_int (list_length (copy))
+    end

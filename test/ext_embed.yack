@@ -1,0 +1,1 @@
+fun main () : unit = print_string ([%embed "ext/hello.txt"])

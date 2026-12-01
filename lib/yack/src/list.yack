@@ -1,0 +1,572 @@
+(* Parcours de `length` avec un compteur.
+   - `values` : liste empruntée, non consommée.
+   - `count` : cellules déjà comptées. *)
+fun length_from (values : &('a list), count : int) : int =
+    case values of
+        Nil => count
+      | Cons (_, rest) => length_from (rest, count + 1)
+
+(* Compte les cellules de la liste.
+   - `values` : liste empruntée, non consommée. *)
+fun length (values : &('a list)) : int =
+    length_from (values, 0)
+
+(* Indique si la liste est vide.
+   - `values` : liste empruntée, non consommée. *)
+fun is_empty (values : &('a list)) : bool =
+    case values of
+        Nil => true
+      | Cons (_, _) => false
+
+(* Renvoie la tête dans `Some`, ou `None` pour une liste vide.
+   - `values` : liste consommée ; l’élément de tête est déplacé dans le résultat et
+     la queue est abandonnée. *)
+fun head (values : 'a list) : 'a option =
+    case values of
+        Nil => None
+      | Cons (value, _) => Some (value)
+
+(* Renvoie la queue de la liste, ou une liste vide si elle est vide.
+   - `values` : liste consommée ; la cellule de tête est abandonnée et la queue est
+     déplacée au résultat. *)
+fun tail (values : 'a list) : 'a list =
+    case values of
+        Nil => Nil
+      | Cons (_, rest) => rest
+
+(* Construit l’inverse de `values` en le transférant dans l’accumulateur.
+   - `values` : liste consommée cellule par cellule.
+   - `acc` : liste accumulée, consommée puis rendue inversée avec le reste. *)
+fun reverse_into (values : 'a list, acc : 'a list) : 'a list =
+    case values of
+        Nil => acc
+      | Cons (value, rest) => reverse_into (rest, Cons ((value, acc)))
+
+(* Rend la liste dans l’ordre inverse.
+   - `values` : liste consommée ; ses éléments sont déplacés, sans duplication, dans
+     la liste rendue. *)
+fun reverse (values : 'a list) : 'a list = reverse_into (values, Nil)
+
+(* Parcours de `append` : inverse `left` dans `acc`, puis le reverse sur `right`.
+   - `left` : préfixe consommé.
+   - `right` : suffixe conservé jusqu’au dernier tour.
+   - `acc` : préfixe inversé, consommé puis rendu dans l’ordre. *)
+fun append_from
+        (left : 'a list, right : 'a list, acc : 'a list) : 'a list =
+    case left of
+        Nil => reverse_into (acc, right)
+      | Cons (value, rest) => append_from (rest, right, Cons ((value, acc)))
+
+(* Concatène deux listes dans l’ordre, sans dupliquer leurs éléments.
+   - `left` : liste consommée pour reconstruire son préfixe.
+   - `right` : liste consommée puis déplacée telle quelle à la fin.
+
+   Rend la liste concaténée. *)
+fun append (left : 'a list, right : 'a list) : 'a list =
+    append_from (left, right, Nil)
+
+(* Parcours de `concat` avec un accumulateur inversé.
+   - `lists` : liste externe et listes internes consommées.
+   - `acc` : éléments déjà aplatis, dans l’ordre inverse. *)
+fun concat_from (lists : 'a list list, acc : 'a list) : 'a list =
+    case lists of
+        Nil => reverse (acc)
+      | Cons (values, rest) => concat_from (rest, reverse_into (values, acc))
+
+(* Aplatie une liste de listes en concaténant leurs éléments dans l’ordre.
+   - `lists` : liste externe et listes internes consommées ; les cellules et éléments
+     sont déplacés, non copiés. *)
+fun concat (lists : 'a list list) : 'a list =
+    concat_from (lists, Nil)
+
+(* Renvoie l’élément à l’indice zéro-based, ou `None` si l’indice est négatif ou hors
+   limites.
+   - `values` : liste consommée ; les cellules parcourues et les éléments non rendus
+     sont abandonnés.
+   - `index` : indice recherché. *)
+fun nth (values : 'a list, index : int) : 'a option =
+    if index < 0 then
+        None
+    else
+        case values of
+            Nil => None
+          | Cons (value, rest) =>
+              if index = 0 then Some (value) else nth (rest, index - 1)
+
+(* Parcours de `take` avec un accumulateur inversé.
+   - `values` : liste consommée ; le suffixe non retenu est abandonné.
+   - `count` : nombre d’éléments encore demandé.
+   - `acc` : préfixe retenu, dans l’ordre inverse. *)
+fun take_from
+        (values : 'a list, count : int, acc : 'a list) : 'a list =
+    if count <= 0 then
+        reverse (acc)
+    else
+        case values of
+            Nil => reverse (acc)
+          | Cons (value, rest) =>
+                take_from (rest, count - 1, Cons ((value, acc)))
+
+(* Rend les `count` premiers éléments, ou toute la liste si elle est plus courte.
+   - `values` : liste consommée ; le préfixe est reconstruit en déplaçant ses
+     éléments, le reste est abandonné.
+   - `count` : nombre d’éléments demandé ; une valeur inférieure ou égale à zéro rend
+     une liste vide. *)
+fun take (values : 'a list, count : int) : 'a list =
+    take_from (values, count, Nil)
+
+(* Supprime les `count` premières cellules et rend le suffixe restant.
+   - `values` : liste consommée ; le préfixe supprimé est abandonné et le suffixe
+     déplacé au résultat.
+   - `count` : nombre de cellules à supprimer ; une valeur inférieure ou égale à zéro
+     conserve la liste entière. *)
+fun drop (values : 'a list, count : int) : 'a list =
+    if count <= 0 then
+        values
+    else
+        case values of
+            Nil => Nil
+          | Cons (_, rest) => drop (rest, count - 1)
+
+(* Construit les entiers de `current` à `stop` exclu en utilisant `acc` comme
+   accumulateur.
+   - `current` : prochaine valeur à inclure.
+   - `stop` : borne exclusive.
+   - `acc` : liste Affine consommée à chaque étape, puis inversée et rendue. *)
+fun range_from (current : int, stop : int, acc : int list) : int list =
+    if current >= stop then
+        reverse (acc)
+    else
+        range_from (current + 1, stop, Cons ((current, acc)))
+
+(* Construit la liste des entiers de `start` inclus à `stop` exclu.
+   - `start` : première valeur.
+   - `stop` : borne supérieure exclusive ; si elle est inférieure ou égale à `start`,
+     rend une liste vide. *)
+fun range (start : int, stop : int) : int list = range_from (start, stop, Nil)
+
+(* Parcours de `repeat_int` avec un accumulateur inversé.
+   - `value` : entier recopié dans chaque cellule.
+   - `count` : répétitions encore à construire.
+   - `acc` : cellules déjà construites, dans l’ordre inverse. *)
+fun repeat_int_from (value : int, count : int, acc : int list) : int list =
+    if count <= 0 then
+        reverse (acc)
+    else
+        repeat_int_from (value, count - 1, Cons ((value, acc)))
+
+(* Construit une liste contenant `value` répété `count` fois.
+   - `value` : entier recopié dans chaque cellule.
+   - `count` : nombre de répétitions ; une valeur inférieure ou égale à zéro rend une
+     liste vide. *)
+fun repeat_int (value : int, count : int) : int list =
+    repeat_int_from (value, count, Nil)
+
+(* Parcours de `sum_int` avec un accumulateur.
+   - `values` : liste d’entiers empruntée, non consommée.
+   - `total` : somme des éléments déjà parcourus. *)
+fun sum_int_from (values : &int list, total : int) : int =
+    case values of
+        Nil => total
+      | Cons (value, rest) => sum_int_from (rest, total + value)
+
+(* Passe 1 de `sum_int` : somme exacte de la liste en `int64`, sans allocation
+   et sans consommer la liste.
+   - `values` : liste d’entiers empruntée, non consommée.
+   - `acc` : somme des éléments déjà vus. Une liste qui tient en mémoire a une
+     somme qui tient en `int64`, donc `+` ne peut pas déborder. *)
+fun internal_sum_int64_from (values : &int list, acc : int64) : int64 =
+    case values of
+        Nil => acc
+      | Cons (value, rest) =>
+            internal_sum_int64_from (rest, acc + int_to_int64 (value))
+
+(* Passe 2 de `sum_int` : retrouve le premier débordement du pli de droite à
+   gauche, c’est-à-dire le suffixe hors bornes d’indice le plus à droite. Le
+   parcours est terminal et n’alloue rien : il retient le dernier suffixe hors
+   bornes vu, puis rejoue son addition vérifiée à la fin.
+   - `values` : liste d’entiers empruntée, non consommée.
+   - `suffix` : somme de la cellule courante et de tout ce qui la suit,
+     initialisée avec la somme totale rendue par la passe 1.
+   - `total` : somme de la liste entière, rendue si aucun suffixe ne déborde.
+   - `found` : vrai si un suffixe hors bornes a déjà été vu.
+   - `overValue`, `overNext` : élément et somme du reste du dernier suffixe
+     hors bornes vu. Son `overNext` tient dans `int` : c’est le suffixe d’une
+     cellule plus à droite, donc il a déjà été vérifié. *)
+fun internal_check_suffix_from
+        (values : &int list, suffix : int64, total : int64, found : bool,
+         overValue : int, overNext : int64) : int =
+    case values of
+        Nil =>
+            if found then
+                overValue + int64_to_int (overNext)
+            else
+                int64_to_int (total)
+      | Cons (value, rest) =>
+            val next = suffix - int_to_int64 (value)
+            in
+                if suffix < int_to_int64 (-2147483648)
+                   || suffix > int_to_int64 (2147483647) then
+                    internal_check_suffix_from
+                      (rest, next, total, true, value, next)
+                else
+                    internal_check_suffix_from
+                      (rest, next, total, found, overValue, overNext)
+            end
+
+(* Calcule la somme des entiers de la liste.
+   - `values` : liste d’entiers empruntée, non consommée.
+
+   L’addition est vérifiée : replier de droite à gauche garde les mêmes
+   points de débordement que la version récursive d’origine. Les résultats
+   intermédiaires du pli sont exactement les sommes des suffixes ; deux
+   parcours terminaux les calculent donc sans copier la liste : la passe 1
+   somme tout en `int64` (aucun débordement), la passe 2 rejoue le premier
+   débordement que le pli aurait rencontré. `[max_int, 1, -1]` rend ainsi
+   `max_int` au lieu de déborder sur `max_int + 1`. *)
+fun sum_int (values : &int list) : int =
+    val total = internal_sum_int64_from (values, 0)
+    in internal_check_suffix_from (values, total, total, false, 0, 0)
+    end
+
+(* Parcours de `max_int` avec le meilleur élément déjà vu.
+   - `values` : liste d’entiers empruntée, non consommée.
+   - `best` : maximum courant, ou `None` avant le premier élément. *)
+fun max_int_from (values : &int list, best : int option) : int option =
+    case values of
+        Nil => best
+      | Cons (value, rest) =>
+            case best of
+                None => max_int_from (rest, Some (value))
+              | Some other =>
+                    if value >= other then
+                        max_int_from (rest, Some (value))
+                    else
+                        max_int_from (rest, Some (other))
+
+(* Renvoie le maximum de la liste, ou `None` si elle est vide.
+   - `values` : liste d’entiers empruntée, non consommée. *)
+fun max_int (values : &int list) : int option =
+    max_int_from (values, None)
+
+(* Parcours de `min_int` avec le plus petit élément déjà vu.
+   - `values` : liste d’entiers empruntée, non consommée.
+   - `best` : minimum courant, ou `None` avant le premier élément. *)
+fun min_int_from (values : &int list, best : int option) : int option =
+    case values of
+        Nil => best
+      | Cons (value, rest) =>
+            case best of
+                None => min_int_from (rest, Some (value))
+              | Some other =>
+                    if value <= other then
+                        min_int_from (rest, Some (value))
+                    else
+                        min_int_from (rest, Some (other))
+
+(* Renvoie le minimum de la liste, ou `None` si elle est vide.
+   - `values` : liste d’entiers empruntée, non consommée. *)
+fun min_int (values : &int list) : int option =
+    min_int_from (values, None)
+
+(* Indique si la liste contient l’entier recherché.
+   - `values` : liste d’entiers empruntée, non consommée.
+   - `needle` : entier recherché. *)
+fun contains_int (values : &int list, needle : int) : bool =
+    case values of
+        Nil => false
+      | Cons (value, rest) =>
+          if value = needle then true else contains_int (rest, needle)
+
+(* Recherche `needle` à partir de `index` et renvoie son indice, ou `None` si absent.
+   - `values` : liste d’entiers empruntée, non consommée.
+   - `needle` : entier recherché.
+   - `index` : indice de la tête courante. *)
+fun index_of_int_from (values : &int list, needle : int, index : int) : int option =
+    case values of
+        Nil => None
+      | Cons (value, rest) =>
+          if value = needle then
+              Some (index)
+          else
+              index_of_int_from (rest, needle, index + 1)
+
+(* Renvoie l’indice zéro-based de la première occurrence de `needle`, ou `None` si
+   absent.
+   - `values` : liste d’entiers empruntée, non consommée.
+   - `needle` : entier recherché. *)
+fun index_of_int (values : &int list, needle : int) : int option =
+    index_of_int_from (values, needle, 0)
+
+(* Parcours de `count_int` avec le nombre d’occurrences déjà vues.
+   - `values` : liste d’entiers empruntée, non consommée.
+   - `needle` : entier recherché.
+   - `count` : occurrences déjà comptées. *)
+fun count_int_from (values : &int list, needle : int, count : int) : int =
+    case values of
+        Nil => count
+      | Cons (value, rest) =>
+          if value = needle then count_int_from (rest, needle, count + 1)
+          else count_int_from (rest, needle, count)
+
+(* Compte les occurrences de `needle` sans consommer la liste.
+   - `values` : liste d’entiers empruntée, non consommée ; elle reste utilisable.
+   - `needle` : entier recherché. *)
+fun count_int (values : &int list, needle : int) : int =
+    count_int_from (values, needle, 0)
+
+(* Parcours de `dedup_int` avec un accumulateur inversé.
+   - `values` : liste d’entiers consommée.
+   - `last` : dernier entier gardé.
+   - `acc` : entiers gardés, dans l’ordre inverse. *)
+fun dedup_int_from (values : int list, last : int, acc : int list) : int list =
+    case values of
+        Nil => reverse (acc)
+      | Cons (value, rest) =>
+          if value = last then dedup_int_from (rest, last, acc)
+          else dedup_int_from (rest, value, Cons ((value, acc)))
+
+(* Retire les doublons qui se suivent et garde le premier de chaque série :
+   `[1, 1, 2, 1]` donne `[1, 2, 1]`. Sur une liste triée, il ne reste qu’un
+   exemplaire de chaque valeur. Récursion terminale, pile constante.
+   - `values` : liste d’entiers consommée. *)
+fun dedup_int (values : int list) : int list =
+    case values of
+        Nil => Nil
+      | Cons (value, rest) => dedup_int_from (rest, value, [value])
+
+(* Indique si la liste contient la chaîne recherchée.
+   - `values` : liste Affine consommée ; elle n’est pas rendue.
+   - `needle` : chaîne empruntée en lecture seule, non consommée. *)
+fun contains_string (values : string list, needle : borrow string) : bool =
+    case values of
+        Nil => false
+      | Cons (value, rest) =>
+          if string_eq (borrow value, needle) then
+              true
+          else
+              contains_string (rest, needle)
+
+(* Recherche la chaîne à partir de `index` et renvoie son indice, ou `None` si
+   absente.
+   - `values` : liste Affine consommée par le parcours.
+   - `needle` : chaîne empruntée en lecture seule, non consommée.
+   - `index` : indice de la tête courante. *)
+fun index_of_string_from (values : string list, needle : borrow string, index : int) : int option =
+    case values of
+        Nil => None
+      | Cons (value, rest) =>
+          if string_eq (borrow value, needle) then
+              Some (index)
+          else
+              index_of_string_from (rest, needle, index + 1)
+
+(* Renvoie l’indice zéro-based de la première occurrence de la chaîne, ou `None` si
+   absente.
+   - `values` : liste Affine consommée ; elle n’est pas rendue.
+   - `needle` : chaîne empruntée en lecture seule, non consommée. *)
+fun index_of_string (values : string list, needle : borrow string) : int option =
+    index_of_string_from (values, needle, 0)
+
+(* Indique si au moins un élément de la liste vaut `true`.
+   - `values` : liste Affine consommée par le parcours ; elle n’est pas rendue. *)
+fun any_true (values : bool list) : bool =
+    case values of
+        Nil => false
+      | Cons (value, rest) => if value then true else any_true (rest)
+
+(* Indique si tous les éléments de la liste valent `true` ; la liste vide satisfait
+   cette propriété.
+   - `values` : liste Affine consommée par le parcours ; elle n’est pas rendue. *)
+fun all_true (values : bool list) : bool =
+    case values of
+        Nil => true
+      | Cons (value, rest) => if value then all_true (rest) else false
+
+(* Parcours de `zip_int_string` avec un accumulateur inversé.
+   - `left` : liste d’entiers consommée.
+   - `right` : liste de chaînes consommée.
+   - `acc` : couples associés, dans l’ordre inverse. *)
+fun zip_int_string_from
+        (left : int list, right : string list, acc : (int, string) list)
+        : (int, string) list =
+    case left of
+        Nil => reverse (acc)
+      | Cons (a, restLeft) =>
+            case right of
+                Nil => reverse (acc)
+              | Cons (b, restRight) =>
+                    zip_int_string_from
+                      (restLeft, restRight, Cons (((a, b), acc)))
+
+(* Associe les éléments de même rang en couples `(int, string)`, jusqu’à épuisement
+   de l’une des listes.
+   - `left` : liste d’entiers Affine consommée.
+   - `right` : liste de chaînes Affine consommée.
+
+   Les éléments associés sont déplacés dans la liste de couples rendue ; les suffixes
+   non associés sont abandonnés. *)
+fun zip_int_string (left : int list, right : string list) : (int, string) list =
+    zip_int_string_from (left, right, Nil)
+
+(* Consomme une valeur et l’abandonne. Sert aux branches qui n’utilisent pas un
+   paramètre Affine déjà possédé par la fonction.
+   - `value` : valeur consommée puis abandonnée. *)
+fun discard_value (value : 'a) : unit = ()
+
+(* Consomme et abandonne une liste entière.
+   - `values` : liste consommée. *)
+fun discard_list (values : 'a list) : unit =
+    case values of
+        Nil => ()
+      | Cons (_, rest) => discard_list (rest)
+
+(* Parcours de `map` avec un accumulateur inversé.
+   - `values` : liste consommée.
+   - `f` : fonction appliquée à chaque élément, consommée par le parcours.
+   - `acc` : résultats, dans l’ordre inverse. *)
+fun map_from
+        (values : 'a list, f : consume 'a -> 'b, acc : 'b list) : 'b list =
+    case values of
+        Nil => reverse (acc)
+      | Cons (value, rest) =>
+            map_from (rest, f, Cons ((f (value), acc)))
+
+(* Applique `f` à chaque élément et rend la liste des résultats, dans l’ordre.
+   - `values` : liste consommée.
+   - `f` : fonction appliquée à chaque élément, consommée par le parcours. *)
+fun map (values : 'a list, f : consume 'a -> 'b) : 'b list =
+    map_from (values, f, Nil)
+
+(* Parcours de `borrow_map` avec un accumulateur inversé.
+   - `values` : liste empruntée en lecture seule, non consommée.
+   - `f` : fonction appliquée à chaque élément emprunté, consommée.
+   - `acc` : résultats, dans l’ordre inverse. *)
+fun borrow_map_from
+        (values : borrow ('a list), f : (borrow 'a) -> 'b, acc : 'b list)
+        : 'b list =
+    case values of
+        Nil => reverse (acc)
+      | Cons (value, rest) =>
+            borrow_map_from (rest, f, Cons ((f (value), acc)))
+
+(* Applique `f` à chaque élément emprunté, sans consommer la liste.
+   - `values` : liste empruntée en lecture seule, non consommée.
+   - `f` : fonction appliquée à chaque élément, consommée par le parcours ; elle
+     reçoit un emprunt partagé de l’élément. *)
+fun borrow_map
+        (values : borrow ('a list), f : (borrow 'a) -> 'b) : 'b list =
+    borrow_map_from (values, f, Nil)
+
+(* Parcours de `borrow_map_int` avec un accumulateur inversé.
+   - `values` : liste d’entiers empruntée, non consommée.
+   - `f` : fonction appliquée à chaque entier, consommée par le parcours.
+   - `acc` : résultats, dans l’ordre inverse. *)
+fun borrow_map_int_from
+        (values : borrow (int list), f : int -> 'b, acc : 'b list)
+        : 'b list =
+    case values of
+        Nil => reverse (acc)
+      | Cons (value, rest) =>
+            borrow_map_int_from (rest, f, Cons ((f (value), acc)))
+
+(* Variante de `borrow_map` pour les listes d’entiers : `f` reçoit la valeur Copy
+   par valeur plutôt qu’un emprunt.
+   - `values` : liste d’entiers empruntée, non consommée.
+   - `f` : fonction appliquée à chaque entier, consommée par le parcours. *)
+fun borrow_map_int (values : borrow (int list), f : int -> 'b) : 'b list =
+    borrow_map_int_from (values, f, Nil)
+
+(* Parcours de `filter` avec un accumulateur inversé.
+   - `values` : liste consommée.
+   - `keep` : prédicat consommé par le parcours.
+   - `acc` : éléments retenus, dans l’ordre inverse. *)
+fun filter_from
+        (values : 'a list, keep : 'a -> bool, acc : 'a list) : 'a list =
+    case values of
+        Nil => reverse (acc)
+      | Cons (value, rest) =>
+            if keep (value) then filter_from (rest, keep, Cons ((value, acc)))
+            else filter_from (rest, keep, acc)
+
+(* Garde les éléments pour lesquels `keep` rend `true`, dans l’ordre.
+   - `values` : liste consommée.
+   - `keep` : prédicat consommé par le parcours. *)
+fun filter (values : 'a list, keep : 'a -> bool) : 'a list =
+    filter_from (values, keep, Nil)
+
+(* Plie la liste de la gauche vers la droite.
+   - `values` : liste consommée.
+   - `init` : accumulateur initial.
+   - `f` : fonction à deux arguments `(accumulateur, élément) -> accumulateur`,
+     consommée : `list.foldl (values, 0, (acc, x) => acc + x)`. *)
+fun foldl (values : 'a list, init : 'acc, f : (consume 'acc, consume 'a) -> 'acc) : 'acc =
+    case values of
+        Nil => init
+      | Cons (value, rest) =>
+            val next = f (init, value)
+            in foldl (rest, next, f)
+            end
+
+(* Parcours de `foldr` sur la liste déjà inversée.
+   - `values` : liste inversée, consommée de la gauche vers la droite.
+   - `init` : accumulateur initial.
+   - `f` : fonction `(élément, accumulateur) -> accumulateur`, consommée. *)
+fun foldr_from
+        (values : 'a list, init : 'acc, f : (consume 'a, consume 'acc) -> 'acc)
+        : 'acc =
+    case values of
+        Nil => init
+      | Cons (value, rest) => foldr_from (rest, f (value, init), f)
+
+(* Plie la liste de la droite vers la gauche.
+   - `values` : liste consommée.
+   - `init` : accumulateur initial.
+   - `f` : fonction à deux arguments `(élément, accumulateur) -> accumulateur`,
+     consommée : `list.foldr (values, 1, (x, acc) => x * acc)`. *)
+fun foldr (values : 'a list, init : 'acc, f : (consume 'a, consume 'acc) -> 'acc) : 'acc =
+    foldr_from (reverse (values), init, f)
+
+(* Parcours de `zip` avec un accumulateur inversé.
+   - `left`, `right` : listes consommées ; les suffixes non associés sont abandonnés.
+   - `acc` : couples associés, dans l’ordre inverse. *)
+fun zip_from
+        (left : 'a list, right : 'b list, acc : ('a * 'b) list)
+        : ('a * 'b) list =
+    case left of
+        Nil =>
+            val discarded = discard_list (right) in reverse (acc) end
+      | Cons (a, restLeft) =>
+            case right of
+                Nil =>
+                    val first = discard_value (a)
+                    val second = discard_list (restLeft)
+                    in reverse (acc) end
+              | Cons (b, restRight) =>
+                    zip_from (restLeft, restRight, Cons (((a, b), acc)))
+
+(* Associe les éléments de même rang, jusqu’à épuisement d’une liste.
+   - `left`, `right` : listes consommées ; les suffixes non associés sont abandonnés. *)
+fun zip (left : 'a list, right : 'b list) : ('a * 'b) list =
+    zip_from (left, right, Nil)
+
+(* Parcours de `filter_map` avec un accumulateur inversé.
+   - `values` : liste consommée.
+   - `f` : fonction consommée par le parcours.
+   - `acc` : résultats retenus, dans l’ordre inverse. *)
+fun filter_map_from
+        (values : 'a list, f : consume 'a -> 'b option, acc : 'b list)
+        : 'b list =
+    case values of
+        Nil => reverse (acc)
+      | Cons (value, rest) =>
+            case f (value) of
+                None => filter_map_from (rest, f, acc)
+              | Some (mapped) =>
+                    filter_map_from (rest, f, Cons ((mapped, acc)))
+
+(* Applique `f` et ne garde que les résultats `Some`, dans l’ordre.
+   - `values` : liste consommée.
+   - `f` : fonction consommée par le parcours. *)
+fun filter_map (values : 'a list, f : consume 'a -> 'b option) : 'b list =
+    filter_map_from (values, f, Nil)

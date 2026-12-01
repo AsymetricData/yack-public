@@ -1,0 +1,9 @@
+
+
+fun run_once (f : !(unit -> unit)) : unit = f (())
+
+fun main () =
+    let val t = new_token ()
+        val _ = run_once (u => consume_token (t))
+    in print_int (7)
+    end

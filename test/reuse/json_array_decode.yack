@@ -1,0 +1,31 @@
+
+
+
+import yack/json
+import yack/list
+
+fun add_pair (acc : int, value : int) : int =
+    acc + value
+
+fun main () =
+    let val body =
+            "{\"items\":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32]}"
+        val key = "items"
+        val parsed = json.parse (borrow body)
+    in
+        case parsed of
+            Error (message) => print_string (message)
+          | Ok (root) =>
+                case json.as_object (root) of
+                    Error (message) => print_string (message)
+                  | Ok (fields) =>
+                        case json.field_array (fields, borrow key) of
+                            Error (message) => print_string (message)
+                          | Ok (values) =>
+                                case json.array_decode (values, json.as_int) of
+                                    Error (message) => print_string (message)
+                                  | Ok (numbers) =>
+                                        print_int
+                                            (list.foldl
+                                                 (numbers, 0, add_pair))
+    end

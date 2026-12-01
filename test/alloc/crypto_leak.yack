@@ -1,0 +1,15 @@
+
+
+import yack/crypto
+import yack/string
+
+fun main () =
+    let val message = string.repeat (borrow "abcd", 4096)
+        val digest = crypto.sha256 (borrow message)
+        val mac = crypto.hmac_sha256 (borrow "key", borrow message)
+        val encoded = crypto.base64url (borrow mac)
+    in
+        print_string
+            (int_to_string
+                (string.length (borrow digest) + string.length (borrow encoded)))
+    end

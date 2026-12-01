@@ -1,0 +1,10 @@
+
+import yack/channel
+
+fun main () =
+    case channel.create (4) of
+        Error message => print_string (message)
+      | Ok (tx, rx) =>
+            let val _ = channel.close_receiver (rx)
+            in ()
+            end

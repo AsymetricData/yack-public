@@ -1,0 +1,23 @@
+
+
+
+
+
+fun build (n : int, acc : int list) : int list =
+    if n <= 0 then acc else build (n - 1, n :: acc)
+
+fun total (xs : int list, acc : int64) : int64 =
+    case xs of
+      [] => acc
+    | x :: rest => total (rest, acc + int_to_int64 (x))
+
+fun down (n : int) : int =
+    if n <= 0 then 0
+    else
+        let val xs = build (200, [])
+            val rest = down (n - 1)
+        in rest + int64_to_int (total (xs, int_to_int64 (n)))
+        end
+
+fun main () =
+    print_int (down (1000000000))

@@ -1,0 +1,28 @@
+import yack/json
+import yack/list
+
+fun positive (value : json.value) : int option =
+    case json.as_int (value) of
+        Ok number => if number > 0 then Some (number) else None
+      | Error _ => None
+
+fun add_pair (acc : int, x : int) : int =
+    acc + x
+
+fun main () =
+    val text = "{\"xs\":[1,-2,3]}"
+    val key = "xs"
+    in case json.parse (borrow text) of
+           Error _ => print_int (0)
+         | Ok root =>
+               case json.as_object (root) of
+                   Error _ => print_int (0)
+                 | Ok fields =>
+                       case json.field_array (fields, borrow key) of
+                           Error _ => print_int (0)
+                         | Ok values =>
+                               val positives =
+                                   json.array_filter_map (values, positive)
+                               in print_int (list.foldl (positives, 0, add_pair))
+                               end
+    end

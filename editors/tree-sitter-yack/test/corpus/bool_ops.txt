@@ -1,0 +1,90 @@
+======================================
+Short-circuit operators and aliases
+======================================
+
+fun main () : bool = a || b && c orelse d andalso e
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (type
+      (primitive_type))
+    (expression
+      (binary_expression
+        (expression
+          (binary_expression
+            (expression
+              (postfix_expression
+                (primary_expression
+                  (identifier))))
+            (expression
+              (binary_expression
+                (expression
+                  (postfix_expression
+                    (primary_expression
+                      (identifier))))
+                (expression
+                  (postfix_expression
+                    (primary_expression
+                      (identifier))))))))
+        (expression
+          (binary_expression
+            (expression
+              (postfix_expression
+                (primary_expression
+                  (identifier))))
+            (expression
+              (postfix_expression
+                (primary_expression
+                  (identifier))))))))))
+
+======================================
+Boolean operators against comparisons and pipe
+======================================
+
+fun main () : bool = x |> check (a = b || c <> d)
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (type
+      (primitive_type))
+    (expression
+      (binary_expression
+        (expression
+          (postfix_expression
+            (primary_expression
+              (identifier))))
+        (expression
+          (postfix_expression
+            (primary_expression
+              (identifier))
+            (arguments
+              (expression
+                (binary_expression
+                  (expression
+                    (binary_expression
+                      (expression
+                        (postfix_expression
+                          (primary_expression
+                            (identifier))))
+                      (expression
+                        (postfix_expression
+                          (primary_expression
+                            (identifier))))))
+                  (expression
+                    (binary_expression
+                      (expression
+                        (postfix_expression
+                          (primary_expression
+                            (identifier))))
+                      (expression
+                        (postfix_expression
+                          (primary_expression
+                            (identifier)))))))))))))))

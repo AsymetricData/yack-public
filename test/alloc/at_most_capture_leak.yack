@@ -1,0 +1,13 @@
+
+
+
+fun maybe (b : bool, f : @(unit -> string)) : string =
+    if b then f (()) else "none"
+
+fun main () =
+    let val used_capture = "hi"
+        val used = maybe (true, u => used_capture ^ "!")
+        val unused_capture = "bye"
+        val unused = maybe (false, u => unused_capture ^ "?")
+    in print_string (used ^ unused)
+    end

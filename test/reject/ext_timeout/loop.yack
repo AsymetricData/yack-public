@@ -1,0 +1,4 @@
+
+fun spin () : unit = spin ()
+
+fun main () : unit = spin ()

@@ -1,0 +1,4 @@
+
+import yack/openssl
+
+fun main () = print_string ("import only\n")

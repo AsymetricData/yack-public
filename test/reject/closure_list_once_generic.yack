@@ -1,0 +1,14 @@
+
+
+
+
+
+
+import yack/list
+
+fun store (f : !(unit -> int)) : int =
+    let val values = [f]
+    in (val _ = list.discard_list (values) in 0 end)
+    end
+
+fun main () = print_int (store (x => 1))

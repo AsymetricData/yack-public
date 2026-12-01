@@ -1,0 +1,8 @@
+import yack/list
+
+fun main () =
+    val values = Cons ((1, Cons ((2, Nil))))
+    val same = list.map (values, x => x)
+    val total = list.foldl (same, 0, (acc, x) => acc + x)
+    in print_int (total)
+    end

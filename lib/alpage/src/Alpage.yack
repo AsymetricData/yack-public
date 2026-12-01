@@ -1,0 +1,906 @@
+import alpage/AppError
+import alpage/Ctx
+import alpage/Handler
+import alpage/Middleware
+import alpage/Reply
+import alpage/Request
+import alpage/Response
+import http_server/Server as Http
+import net/Http as NetHttp
+import yack/array
+import yack/list
+import yack/map
+import yack/string
+import yack/thread
+
+type t : Affine = {
+    methods : string array,
+    patterns : string array,
+    handlers : Handler.t array,
+    layers : Middleware.t array,
+    next_request_id : int,
+    exact : int map,
+    chains : int array,
+    params_routes : int array,
+    literal_count : int
+}
+
+(* Résultat de la recherche littérale : route exacte (méthode + chemin),
+   méthodes autorisées pour ce chemin, et présence du chemin. *)
+type literal_find : Affine = {
+    index : int option,
+    allowed : string list,
+    present : bool
+}
+
+type scan : Affine = {
+    exact : Handler.t option,
+    pattern : Handler.t option,
+    params : (string * string) list,
+    path_seen : bool,
+    allowed : string list
+}
+
+type config : Copy = {
+    port : int,
+    workers : int,
+    reuse_port : bool,
+    max_connections : int,
+    max_request_bytes : int,
+    max_response_bytes : int,
+    request_budget : int64,
+    request_timeout_ms : int64,
+    idle_timeout_ms : int64,
+    write_timeout_ms : int64
+}
+
+fun new () : t =
+    { methods = array.new ()
+    , patterns = array.new ()
+    , handlers = array.new ()
+    , layers = array.new ()
+    , next_request_id = 0
+    , exact = map.new ()
+    , chains = array.new ()
+    , params_routes = array.new ()
+    , literal_count = 0
+    }
+
+fun config (port : int) : config =
+    { port = port
+    , workers = 1
+    , reuse_port = false
+    , max_connections = 1024
+    , max_request_bytes = 16384
+    , max_response_bytes = 65536
+    , request_budget = int_to_int64 (-1)
+    , request_timeout_ms = int_to_int64 (10000)
+    , idle_timeout_ms = int_to_int64 (30000)
+    , write_timeout_ms = int_to_int64 (10000)
+    }
+
+fun workers (settings : config, count : int) : config =
+    { port = settings.port
+    , workers = count
+    , reuse_port = settings.reuse_port
+    , max_connections = settings.max_connections
+    , max_request_bytes = settings.max_request_bytes
+    , max_response_bytes = settings.max_response_bytes
+    , request_budget = settings.request_budget
+    , request_timeout_ms = settings.request_timeout_ms
+    , idle_timeout_ms = settings.idle_timeout_ms
+    , write_timeout_ms = settings.write_timeout_ms
+    }
+
+(* Active SO_REUSEPORT : plusieurs processus peuvent partager le port et le
+   noyau répartit les connexions entre eux.
+
+   Désactivé par défaut : une seconde instance échoue avec EADDRINUSE
+   (errno 98) au lieu de mélanger une ancienne et une nouvelle version. *)
+fun reuse_port (settings : config, enabled : bool) : config =
+    { port = settings.port
+    , workers = settings.workers
+    , reuse_port = enabled
+    , max_connections = settings.max_connections
+    , max_request_bytes = settings.max_request_bytes
+    , max_response_bytes = settings.max_response_bytes
+    , request_budget = settings.request_budget
+    , request_timeout_ms = settings.request_timeout_ms
+    , idle_timeout_ms = settings.idle_timeout_ms
+    , write_timeout_ms = settings.write_timeout_ms
+    }
+
+(* Règle le nombre maximal de connexions simultanées (1..65536).
+   - `settings` : configuration à modifier.
+   - `value` : entier entre 1 et 65536 inclus. *)
+fun max_connections (settings : config, value : int) : config =
+    { port = settings.port
+    , workers = settings.workers
+    , reuse_port = settings.reuse_port
+    , max_connections = value
+    , max_request_bytes = settings.max_request_bytes
+    , max_response_bytes = settings.max_response_bytes
+    , request_budget = settings.request_budget
+    , request_timeout_ms = settings.request_timeout_ms
+    , idle_timeout_ms = settings.idle_timeout_ms
+    , write_timeout_ms = settings.write_timeout_ms
+    }
+
+(* Règle la taille du slot de requête, en-têtes et corps (>= 1024 octets).
+   - `settings` : configuration à modifier.
+   - `value` : taille en octets ; au-delà, le serveur répond 431 ou 413. *)
+fun max_request_bytes (settings : config, value : int) : config =
+    { port = settings.port
+    , workers = settings.workers
+    , reuse_port = settings.reuse_port
+    , max_connections = settings.max_connections
+    , max_request_bytes = value
+    , max_response_bytes = settings.max_response_bytes
+    , request_budget = settings.request_budget
+    , request_timeout_ms = settings.request_timeout_ms
+    , idle_timeout_ms = settings.idle_timeout_ms
+    , write_timeout_ms = settings.write_timeout_ms
+    }
+
+(* Règle la taille du slot de réponse (>= 1024 octets).
+   - `settings` : configuration à modifier.
+   - `value` : taille en octets ; une réponse plus grande donne un 500. *)
+fun max_response_bytes (settings : config, value : int) : config =
+    { port = settings.port
+    , workers = settings.workers
+    , reuse_port = settings.reuse_port
+    , max_connections = settings.max_connections
+    , max_request_bytes = settings.max_request_bytes
+    , max_response_bytes = value
+    , request_budget = settings.request_budget
+    , request_timeout_ms = settings.request_timeout_ms
+    , idle_timeout_ms = settings.idle_timeout_ms
+    , write_timeout_ms = settings.write_timeout_ms
+    }
+
+(* Per-request memory budget, in bytes (`-1`: no limit).
+   - `settings` : configuration to update.
+   - `value` : strictly positive budget, or `-1` to disable it. *)
+fun request_budget (settings : config, value : int64) : config =
+    { port = settings.port
+    , workers = settings.workers
+    , reuse_port = settings.reuse_port
+    , max_connections = settings.max_connections
+    , max_request_bytes = settings.max_request_bytes
+    , max_response_bytes = settings.max_response_bytes
+    , request_budget = value
+    , request_timeout_ms = settings.request_timeout_ms
+    , idle_timeout_ms = settings.idle_timeout_ms
+    , write_timeout_ms = settings.write_timeout_ms
+    }
+
+(* Règle le délai maximal d'une requête commencée, en millisecondes (> 0).
+   - `settings` : configuration à modifier.
+   - `value` : budget strictement positif, indépendant du débit d'octets. *)
+fun request_timeout_ms (settings : config, value : int64) : config =
+    { port = settings.port
+    , workers = settings.workers
+    , reuse_port = settings.reuse_port
+    , max_connections = settings.max_connections
+    , max_request_bytes = settings.max_request_bytes
+    , max_response_bytes = settings.max_response_bytes
+    , request_budget = settings.request_budget
+    , request_timeout_ms = value
+    , idle_timeout_ms = settings.idle_timeout_ms
+    , write_timeout_ms = settings.write_timeout_ms
+    }
+
+(* Règle le délai d'inactivité keep-alive, en millisecondes (> 0).
+   - `settings` : configuration à modifier.
+   - `value` : délai strictement positif quand rien n'est en attente. *)
+fun idle_timeout_ms (settings : config, value : int64) : config =
+    { port = settings.port
+    , workers = settings.workers
+    , reuse_port = settings.reuse_port
+    , max_connections = settings.max_connections
+    , max_request_bytes = settings.max_request_bytes
+    , max_response_bytes = settings.max_response_bytes
+    , request_budget = settings.request_budget
+    , request_timeout_ms = settings.request_timeout_ms
+    , idle_timeout_ms = value
+    , write_timeout_ms = settings.write_timeout_ms
+    }
+
+(* Règle le délai maximal sans progrès d'écriture, en millisecondes (> 0).
+   - `settings` : configuration à modifier.
+   - `value` : délai strictement positif avant fermeture d'une sortie bloquée. *)
+fun write_timeout_ms (settings : config, value : int64) : config =
+    { port = settings.port
+    , workers = settings.workers
+    , reuse_port = settings.reuse_port
+    , max_connections = settings.max_connections
+    , max_request_bytes = settings.max_request_bytes
+    , max_response_bytes = settings.max_response_bytes
+    , request_budget = settings.request_budget
+    , request_timeout_ms = settings.request_timeout_ms
+    , idle_timeout_ms = settings.idle_timeout_ms
+    , write_timeout_ms = value
+    }
+
+fun add
+    (app : t
+    , method : string
+    , pattern : string
+    , handler : (Ctx.t, consume Request.t) -> Reply.t
+    ) : t =
+    case app of
+        { methods = methods
+        , patterns = patterns
+        , handlers = handlers
+        , layers = layers
+        , next_request_id = next_request_id
+        , exact = exact
+        , chains = chains
+        , params_routes = params_routes
+        , literal_count = literal_count
+        } =>
+            val literal = is_literal_pattern (borrow pattern)
+            val route = array.length (borrow patterns)
+            val key = string.copy (&pattern)
+            val previous =
+                if literal then map.find_copy (borrow exact, &key)
+                else None
+            val head =
+                case previous of
+                    None => -1
+                  | Some value => value - 1
+            val chains = array.push (chains, head)
+            val methods = array.push (methods, method)
+            val patterns = array.push (patterns, pattern)
+            val handlers = array.push (handlers, Handler.make (handler))
+            val exact =
+                if literal then map.set (exact, key, route + 1) else exact
+            val literal_count =
+                if literal then literal_count + 1 else literal_count
+            val params_routes =
+                if literal then params_routes
+                else array.push (params_routes, route)
+            in
+                { methods = methods
+                , patterns = patterns
+                , handlers = handlers
+                , layers = layers
+                , next_request_id = next_request_id
+                , exact = exact
+                , chains = chains
+                , params_routes = params_routes
+                , literal_count = literal_count
+                }
+            end
+
+fun get (app : t, pattern : string, handler : (Ctx.t, consume Request.t) -> Reply.t) : t =
+    add (app, "GET", pattern, handler)
+
+fun post (app : t, pattern : string, handler : (Ctx.t, consume Request.t) -> Reply.t) : t =
+    add (app, "POST", pattern, handler)
+
+fun put (app : t, pattern : string, handler : (Ctx.t, consume Request.t) -> Reply.t) : t =
+    add (app, "PUT", pattern, handler)
+
+fun delete (app : t, pattern : string, handler : (Ctx.t, consume Request.t) -> Reply.t) : t =
+    add (app, "DELETE", pattern, handler)
+
+fun with (app : t, layer : Middleware.t) : t =
+    case app of
+        { methods = methods
+        , patterns = patterns
+        , handlers = handlers
+        , layers = layers
+        , next_request_id = next_request_id
+        , exact = exact
+        , chains = chains
+        , params_routes = params_routes
+        , literal_count = literal_count
+        } =>
+            val layers = array.push (layers, layer)
+            in
+                { methods = methods
+                , patterns = patterns
+                , handlers = handlers
+                , layers = layers
+                , next_request_id = next_request_id
+                , exact = exact
+                , chains = chains
+                , params_routes = params_routes
+                , literal_count = literal_count
+                }
+            end
+
+fun log () : Middleware.t =
+    Middleware.log ()
+
+fun drop_empty_parts_acc
+    (values : string list, acc : string list) : string list =
+    case values of
+        Nil => list.reverse (acc)
+      | part :: rest =>
+          val empty =
+              val text = borrow part
+              in string.is_empty (text)
+              end
+          in
+              if empty then drop_empty_parts_acc (rest, acc)
+              else drop_empty_parts_acc (rest, Cons ((part, acc)))
+          end
+
+fun drop_empty_parts (values : string list) : string list =
+    drop_empty_parts_acc (values, Nil)
+
+fun segments (text : borrow string) : string list =
+    drop_empty_parts (string.split (text, 47))
+
+fun match_segments
+    (pattern : string list, path : string list, params : (string * string) list)
+    : (string * string) list option =
+    case pattern of
+        Nil =>
+            (case path of
+                 Nil => Some (params)
+               | _ => None)
+      | segment :: rest =>
+            val colon = ":"
+            val star = "*"
+            val is_param = string.starts_with (borrow segment, borrow colon)
+            val is_wildcard = string.starts_with (borrow segment, borrow star)
+            in
+                if is_wildcard then
+                    val name = string.slice (borrow segment, 1, string.length (borrow segment))
+                    val value = string.join (path, "/")
+                    in Some ((name, value) :: params)
+                    end
+                else
+                    case path of
+                        Nil => None
+                      | value :: tail =>
+                            if is_param then
+                                val name =
+                                    string_slice
+                                        (borrow segment, 1, string.length (borrow segment))
+                                in match_segments (rest, tail, Cons (((name, value), params)))
+                                end
+                            else if string.equals (borrow segment, borrow value) then
+                                match_segments (rest, tail, params)
+                            else None
+            end
+
+(* Comparaison d'un segment de motif (chaîne de la table de routes) avec un
+   segment de chemin, ce dernier restant une vue [qstart, qstop) du chemin
+   emprunté : aucune tranche n'est allouée pour la comparaison. *)
+fun internal_segment_equals_from
+    ( pattern : borrow string
+    , pindex : int
+    , pstop : int
+    , path : borrow string
+    , qindex : int
+    ) : bool =
+    if pindex >= pstop then true
+    else if
+        string.char_at_unchecked (pattern, pindex) <>
+        string.char_at_unchecked (path, qindex)
+    then false
+    else
+        internal_segment_equals_from
+            (pattern, pindex + 1, pstop, path, qindex + 1)
+
+fun internal_segment_equals
+    ( pattern : borrow string
+    , pstart : int
+    , pstop : int
+    , path : borrow string
+    , qstart : int
+    , qstop : int
+    ) : bool =
+    if pstop - pstart <> qstop - qstart then false
+    else internal_segment_equals_from (pattern, pstart, pstop, path, qstart)
+
+fun internal_skip_slashes (text : borrow string, index : int, stop : int) : int =
+    if index >= stop then index
+    else if string.char_at_unchecked (text, index) = 47 then
+        internal_skip_slashes (text, index + 1, stop)
+    else index
+
+fun internal_segment_stop (text : borrow string, index : int, stop : int) : int =
+    if index >= stop then stop
+    else if string.char_at_unchecked (text, index) = 47 then index
+    else internal_segment_stop (text, index + 1, stop)
+
+(* `*` : valeur = segments restants joints par `/`, segments vides ignorés,
+   comme l'ancien `string.join (path, "/")`. *)
+fun internal_join_rest_from
+    ( path : borrow string
+    , cursor : int
+    , stop : int
+    , acc : string
+    , first : bool
+    ) : string =
+    val start = internal_skip_slashes (path, cursor, stop)
+    in
+        if start >= stop then acc
+        else
+            val finish = internal_segment_stop (path, start, stop)
+            val part = string.slice (path, start, finish)
+            val acc =
+                if first then part
+                else acc ^ ("/" ^ part)
+            in internal_join_rest_from (path, finish, stop, acc, false)
+            end
+    end
+
+fun internal_join_rest (path : borrow string, start : int, stop : int) : string =
+    internal_join_rest_from (path, start, stop, "", true)
+
+fun match_path_from
+    ( pattern : borrow string
+    , pindex : int
+    , path : borrow string
+    , qindex : int
+    , params : (string * string) list
+    ) : (string * string) list option =
+    val pstop = string.length (pattern)
+    val qstop = string.length (path)
+    val pstart = internal_skip_slashes (pattern, pindex, pstop)
+    val qstart = internal_skip_slashes (path, qindex, qstop)
+    in
+        if pstart >= pstop then
+            (if qstart >= qstop then Some (params) else None)
+        else
+            val pend = internal_segment_stop (pattern, pstart, pstop)
+            val first = string.char_at_unchecked (pattern, pstart)
+            in
+                if first = 42 then
+                    val name = string.slice (pattern, pstart + 1, pend)
+                    val value = internal_join_rest (path, qstart, qstop)
+                    in Some ((name, value) :: params)
+                    end
+                else if qstart >= qstop then None
+                else
+                    val qend = internal_segment_stop (path, qstart, qstop)
+                    in
+                        if first = 58 then
+                            val name = string.slice (pattern, pstart + 1, pend)
+                            val value = string.slice (path, qstart, qend)
+                            in
+                                match_path_from
+                                    ( pattern
+                                    , pend
+                                    , path
+                                    , qend
+                                    , (name, value) :: params
+                                    )
+                            end
+                        else if
+                            internal_segment_equals
+                                (pattern, pstart, pend, path, qstart, qend)
+                        then match_path_from (pattern, pend, path, qend, params)
+                        else None
+                    end
+            end
+    end
+
+(* Routeur sans découpage : pattern et path sont parcourus par index, les
+   segments du chemin restent des vues empruntées. *)
+fun match_path (pattern : borrow string, path : borrow string)
+    : (string * string) list option =
+    match_path_from (pattern, 0, path, 0, Nil)
+
+(* Route littérale : éviter de découper pattern et path en segments. *)
+fun is_literal_pattern (pattern : borrow string) : bool =
+    val colon = string_find_char (pattern, 58)
+    val star = string_find_char (pattern, 42)
+    in
+        if colon < 0 then star < 0 else false
+    end
+
+(* Parcourt les seules routes à paramètre, par leur indice dans `routes`,
+   dans l'ordre d'enregistrement : la dernière qui correspond gagne, comme le
+   scan complet.  Les tables de routes sont des emprunts immuables du
+   paramètre : elles traversent le backedge sans retenir une allocation du
+   tour courant, donc la garde de récursion terminale les accepte comme
+   racines.  L'état du scan voyage en arguments séparés. *)
+fun scan_from
+    (exact : Handler.t option
+    , pattern : Handler.t option
+    , params : (string * string) list
+    , path_seen : bool
+    , allowed : string list
+    , routes : borrow (int array)
+    , methods : borrow (string array)
+    , patterns : borrow (string array)
+    , handlers : borrow (Handler.t array)
+    , method : borrow string
+    , path : borrow string
+    , count : int
+    , index : int
+    ) : scan =
+    let
+        (* Inspection d'une route.  Les vues empruntées des tables ne vivent
+           que le temps de cet appel : les quatre résultats rendus sont
+           possédés ou scalaires (bool, bool, liste de paramètres, chaîne
+           copiée).  `scan_from` peut ainsi lier un résultat possédé dont les
+           arguments sont toutes des racines et passer les valeurs extraites
+           en arguments terminaux, sans vue du tour courant. *)
+        fun scan_inspect
+            ( methods : borrow (string array)
+            , patterns : borrow (string array)
+            , method : borrow string
+            , path : borrow string
+            , route : int
+            ) : bool * bool * (string * string) list option * string =
+            val route_method = array.get_borrow (methods, route)
+            val route_path = array.get_borrow (patterns, route)
+            val same_method = string.equals (route_method, method)
+            val same_path = string.equals (route_path, path)
+            val matched = match_path (route_path, path)
+            val is_match =
+                case &matched of
+                    None => false
+                  | Some _ => true
+            (* Only a matched route with another method needs an owned copy for
+               the 405 `Allow` list. *)
+            val copied_method =
+                if is_match then
+                    if same_method then "" else string_copy (route_method)
+                else ""
+            in
+                (same_method, same_path, matched, copied_method)
+            end
+    in
+    if index >= count then
+        { exact = exact
+        , pattern = pattern
+        , params = params
+        , path_seen = path_seen
+        , allowed = allowed
+        }
+    else
+        val route = array.get_int (routes, index)
+        val (same_method, same_path, matched, copied_method) =
+            scan_inspect (methods, patterns, method, path, route)
+        in
+            case matched of
+                    None =>
+                        scan_from
+                            ( exact
+                            , pattern
+                            , params
+                            , path_seen
+                            , allowed
+                            , routes
+                            , methods
+                            , patterns
+                            , handlers
+                            , method
+                            , path
+                            , count
+                            , index + 1
+                            )
+                  | Some values =>
+                        val handler =
+                            Handler.copy (array.get_borrow (handlers, route))
+                        in
+                            scan_from
+                                ( (if same_method then
+                                       if same_path then Some (handler) else exact
+                                   else exact)
+                                , (if same_method then
+                                       if same_path then pattern else Some (handler)
+                                   else pattern)
+                                , (if same_method then
+                                       if same_path then params else values
+                                   else params)
+                                , true
+                                , (if same_method then allowed
+                                   else Cons ((copied_method, allowed)))
+                                , routes
+                                , methods
+                                , patterns
+                                , handlers
+                                , method
+                                , path
+                                , count
+                                , index + 1
+                                )
+                        end
+        end
+    end
+
+(* Cherche une route littérale exacte. La table ne contient que les routes
+   sans `:` ni `*` ; chaque chemin pointe vers sa route la plus récente, et
+   `chains` relie les routes du même chemin (méthodes différentes). La
+   première méthode trouvée dans la chaîne est la dernière enregistrée pour
+   ce couple, exactement ce que le scan complet choisissait. *)
+fun find_literal
+    (exact : borrow (int map)
+    , chains : borrow (int array)
+    , methods : borrow (string array)
+    , method : borrow string
+    , path : borrow string
+    ) : literal_find =
+    case map.find_copy (exact, path) of
+        None => { index = None, allowed = Nil, present = false }
+      | Some headPlusOne =>
+            let fun loop (index : int, allowed : string list)
+                    : int option * string list =
+                    if index < 0 then (None, list.reverse (allowed))
+                    else
+                        val route_method = array.get_borrow (methods, index)
+                        in
+                            if string.equals (route_method, method) then
+                                (Some (index), allowed)
+                            else
+                                loop
+                                    ( array.get_int (chains, index)
+                                    , Cons ((string_copy (route_method), allowed))
+                                    )
+                        end
+                val found = loop (headPlusOne - 1, Nil)
+            in
+                { index = found.0, allowed = found.1, present = true }
+            end
+
+fun dispatch (app : t, request : Request.t) : Reply.t * t =
+    case app of
+        { methods = methods
+        , patterns = patterns
+        , handlers = handlers
+        , layers = layers
+        , next_request_id = next_request_id
+        , exact = exact
+        , chains = chains
+        , params_routes = params_routes
+        , literal_count = literal_count
+        } =>
+            val req = borrow request
+            val method = Request.method (req)
+            val path = Request.path (req)
+            val literal =
+                if literal_count = 0 then
+                    { index = None, allowed = Nil, present = false }
+                else
+                    find_literal
+                        ( borrow exact
+                        , borrow chains
+                        , borrow methods
+                        , borrow method
+                        , borrow path
+                        )
+            val paramCount = array.length (borrow params_routes)
+            val (selected, pathSeen, allowed) =
+                case literal of
+                    { index = literalIndex
+                    , allowed = literalAllowed
+                    , present = literalPresent
+                    } =>
+                        (case literalIndex of
+                             Some route =>
+                                 ( ( Some
+                                         (Handler.copy
+                                              (array.get_borrow
+                                                   (borrow handlers, route)))
+                                   , Nil
+                                   )
+                                 , true
+                                 , Nil
+                                 )
+                           | None =>
+                                 val scanned =
+                                     scan_from
+                                         ( None
+                                         , None
+                                         , Nil
+                                         , false
+                                         , Nil
+                                         , borrow params_routes
+                                         , borrow methods
+                                         , borrow patterns
+                                         , borrow handlers
+                                         , borrow method
+                                         , borrow path
+                                         , paramCount
+                                         , 0
+                                         )
+                                 in
+                                     case scanned of
+                                         { exact = exactHandler
+                                         , pattern = patternHandler
+                                         , params = params
+                                         , path_seen = paramSeen
+                                         , allowed = paramAllowed
+                                         } =>
+                                             val selected =
+                                                 case exactHandler of
+                                                     Some value =>
+                                                         (Some (value), Nil)
+                                                   | None =>
+                                                         (patternHandler, params)
+                                             in
+                                                 ( selected
+                                                 , literalPresent || paramSeen
+                                                 , list.append
+                                                       (literalAllowed, paramAllowed)
+                                                 )
+                                             end
+                                 end)
+            val ctx = Ctx.make (next_request_id)
+            val handler = selected.0
+            val selected_params = selected.1
+            val (response, layers) =
+                case handler of
+                    Some value =>
+                        val request =
+                            Request.with_params (request, selected_params)
+                        in
+                            Middleware.run (layers, value, ctx, request)
+                        end
+                  | None =>
+                        if pathSeen then
+                            ( Reply.fail
+                                  (AppError.method_not_allowed (allowed))
+                            , layers
+                            )
+                        else
+                            (Reply.fail (AppError.not_found ()), layers)
+            in
+                ( response
+                , { methods = methods
+                  , patterns = patterns
+                  , handlers = handlers
+                  , layers = layers
+                  , next_request_id = next_request_id + 1
+                  , exact = exact
+                  , chains = chains
+                  , params_routes = params_routes
+                  , literal_count = literal_count
+                  }
+                )
+            end
+
+fun dispatch_text
+    ( text : consume string
+    , app : consume t
+    , date : borrow string
+    , index : borrow NetHttp.head_index
+    ) : Http.response * t =
+    val request = Request.parse_indexed (text, index)
+    in
+        case dispatch (app, request) of
+            (reply, app) =>
+                val response = Reply.to_response (reply)
+                in
+                    case response of
+                        { status = status, headers = headers, body = body,
+                          session = _ } =>
+                            ({ status = status, headers = headers,
+                               body = body }, app)
+                end
+    end
+
+(* Limits resolved once and copied into every loop. *)
+fun limits_of (settings : borrow config) : Http.limits =
+    { connections = settings.max_connections
+    , request_bytes = settings.max_request_bytes
+    , response_bytes = settings.max_response_bytes
+    , request_budget = settings.request_budget
+    , request_timeout = settings.request_timeout_ms
+    , idle_timeout = settings.idle_timeout_ms
+    , write_timeout = settings.write_timeout_ms
+    }
+
+(* Settings passed explicitly to every loop. `sender` is the pool handle
+   (0 for the synchronous server); keeping them in a Copy record lets the
+   per-loop `serve` be a module-level function with no captured environment. *)
+type loop_settings : Copy = {
+    port : int,
+    shared : bool,
+    limits : Http.limits,
+    sender : int64
+}
+
+(* One epoll loop for one application instance. `t` is Affine: the thread
+   closure takes ownership and the caller never sees it again. *)
+fun serve_instance
+    ( app : t
+    , settings : loop_settings
+    , unit_value : unit
+    ) : unit result =
+    case Http.server_listen
+             (settings.port, settings.shared, settings.limits,
+              { run = dispatch_text }, app) of
+        Error (message) => Error (message)
+      | Ok (value) => Http.serve (value)
+
+(* Keep the first error: a loop that fails does not erase the cause already
+   reported by another one. *)
+fun join_worker
+    (worker : unit result thread.thread, first : string option)
+    : string option =
+    case thread.join (worker) of
+        Ok (_) => first
+      | Error (message) =>
+            case first of
+                None => Some (message)
+              | Some (previous) => Some (previous)
+
+(* Spawn one epoll loop per application instance. `serve` is the per-loop
+   body, a module-level function; `settings` travels explicitly so nothing is
+   captured. Shared with `alpage/Async`, which supplies the async body. *)
+fun spawn_loops
+    ( make : () -> t
+    , serve : (consume t, loop_settings, unit) -> unit result
+    , settings : loop_settings
+    , remaining : int
+    , acc : unit result thread.thread list
+    ) : unit result thread.thread list =
+    if remaining <= 0 then acc
+    else
+        val app = make ()
+        val worker = thread.spawn (u => serve (app, settings, u))
+        in
+            spawn_loops
+                (make, serve, settings, remaining - 1, worker :: acc)
+        end
+
+fun join_instances
+    (workers : unit result thread.thread list, first : string option)
+    : string option =
+    case workers of
+        [] => first
+      | worker :: rest => join_instances (rest, join_worker (worker, first))
+
+(* Shared prelude for `run_with` and `Async.run_with`: resolve the loop count,
+   SO_REUSEPORT flag and per-loop limits, build the loop settings (including
+   the pool sender handle), and install stop signals once. *)
+fun prepare_loops (settings : config, sender : int64) : int * loop_settings =
+    val loops = if settings.workers < 1 then 1 else settings.workers
+    val shared = settings.reuse_port || loops > 1
+    val limits = limits_of (borrow settings)
+    val loop =
+        { port = settings.port
+        , shared = shared
+        , limits = limits
+        , sender = sender
+        }
+    val _ = sys.install_stop_signals ()
+    in
+        (loops, loop)
+    end
+
+(* Start `settings.workers` epoll loops, one application instance per loop
+   (`make ()`, because `t` is Affine and cannot be shared), on the same port
+   with SO_REUSEPORT. `join` waits for every loop and returns the first error.
+   - `make` : builds a fresh application per loop.
+   - `settings.workers < 1` means 1; more than one loop forces SO_REUSEPORT. *)
+fun run_with (make : () -> t, settings : config) : unit result =
+    val (loops, loop) = prepare_loops (settings, int_to_int64 (0))
+    val workers = spawn_loops (make, serve_instance, loop, loops, [])
+    val first = join_instances (workers, None)
+    in
+        case first of
+            None => Ok (())
+          | Some (message) => Error (message)
+    end
+
+fun run (app : t, settings : config) : unit result =
+    val dispatcher = { run = dispatch_text }
+    val base = Http.config (settings.port)
+    val shared = Http.reuse_port (base, settings.reuse_port)
+    val sized =
+        Http.max_connections (shared, settings.max_connections)
+    val requests =
+        Http.max_request_bytes (sized, settings.max_request_bytes)
+    val responses =
+        Http.max_response_bytes (requests, settings.max_response_bytes)
+    val request_delay =
+        Http.request_timeout_ms (responses, settings.request_timeout_ms)
+    val idle_delay =
+        Http.idle_timeout_ms (request_delay, settings.idle_timeout_ms)
+    val server_settings =
+        Http.write_timeout_ms (idle_delay, settings.write_timeout_ms)
+    in
+        Http.run (dispatcher, app, server_settings)
+    end

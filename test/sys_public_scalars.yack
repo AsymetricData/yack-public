@@ -1,0 +1,11 @@
+
+
+fun main () =
+    let val error = sys.errno ()
+        val monotonic = int64_to_int (sys.monotonic_ms ())
+        val realtime = int64_to_int (sys.realtime_ms ())
+        val stopped = sys.stop_requested ()
+        val _ = sys.install_stop_signals ()
+        val _ = sys.sleep_ms (0)
+    in print_int (error + monotonic + realtime + (if stopped then 1 else 0))
+    end

@@ -1,0 +1,20 @@
+
+
+
+
+
+
+
+type cell = { n : int }
+
+fun walk (previous : int, remaining : int, acc : int) : int =
+    if remaining <= 0 then acc + previous
+    else
+        let
+            val local : cell = { n = remaining }
+            val view : borrow cell = borrow local
+        in
+            walk (view.n, remaining - 1, acc + previous)
+        end
+
+fun main () = print_int (walk (0, 1000, 0))

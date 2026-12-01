@@ -1,0 +1,14 @@
+
+
+
+fun main () =
+    let
+        val name = string_copy (borrow "tuple")
+        val pair : (!(unit -> unit), int) = (u => print_string (name), 7)
+    in
+        case pair of
+            (f, n) =>
+                let val called = f (())
+                in print_int (n)
+                end
+    end

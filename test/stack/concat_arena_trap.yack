@@ -1,0 +1,16 @@
+import yack/io
+
+
+
+
+
+fun inside (acc : string) : string =
+    arena
+        val extended = acc ^ "-in"
+    in extended end
+
+fun main () =
+    let val result = inside ("head" ^ "-out")
+        val _ = print_string (result)
+        val again = "head" ^ "-out"
+    in io.print_raw (borrow again) end

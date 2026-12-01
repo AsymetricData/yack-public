@@ -1,0 +1,11 @@
+
+
+
+datatype boxed = Empty | Full of int
+
+fun main () =
+    let val value = Full (42)
+    in case value of
+         Empty => ()
+       | Full x => print_int (x)
+    end

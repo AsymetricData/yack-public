@@ -1,0 +1,11 @@
+
+
+
+fun call_once (f : !(unit -> int)) : int = f (())
+
+fun run_once (f : !(unit -> int)) : int = call_once (f)
+
+fun main () =
+    let val k = 7
+    in print_int (run_once (u => k))
+    end

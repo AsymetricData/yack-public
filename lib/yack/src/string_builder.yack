@@ -1,0 +1,116 @@
+import yack/array
+import yack/bytes
+import yack/string
+
+(* État d'un builder : le buffer et la longueur logique déjà écrite.
+   - `data` : buffer `int8 array`, capacité dans l'en-tête du tableau.
+   - `length` : nombre d'octets valides au début de `data`. *)
+type builder = { data : int8 array, length : int }
+
+(* Crée un builder vide avec au moins `capacity` octets de réserve.
+   Une capacité négative ou petite est ramenée à 16 octets. *)
+fun create (capacity : int) : builder =
+    val cap = if capacity < 16 then 16 else capacity
+    in { data = array.make_uninit (cap), length = 0 }
+    end
+
+(* Alias de `create`, pour la lecture.
+   - `capacity` : capacité initiale souhaitée, en octets. *)
+fun with_capacity (capacity : int) : builder = create (capacity)
+
+(* Longueur logique déjà écrite, en octets.
+   - `b` : builder emprunté. *)
+fun length (b : borrow builder) : int =
+    case b of { data = _, length = len } => len
+
+(* Capacité du buffer, en octets.
+   - `b` : builder emprunté. *)
+fun capacity (b : borrow builder) : int =
+    case b of { data = data, length = _ } => array.capacity (data)
+
+(* Remet la longueur à zéro sans rendre le buffer. Le builder est consommé
+   puis rendu : on peut réutiliser la même allocation pour la requête
+   suivante.
+   - `b` : builder consommé puis rendu. *)
+fun reset (b : builder) : builder =
+    case b of { data = data, length = _ } => { data = data, length = 0 }
+
+(* Taille du buffer après au moins `need` octets : doublement, ou `need` si
+   le doublement ne suffit pas. Plafonné pour ne pas déborder l'int 32 bits.
+   - `current` : capacité actuelle.
+   - `need` : capacité minimale demandée. *)
+fun grown_capacity (current : int, need : int) : int =
+    if current > 536870911 then need
+    else
+        val doubled = current * 2
+        in if doubled < need then need else doubled
+        end
+
+(* Grandit le buffer à `need` octets et remet la longueur du tableau à la
+   capacité : `bytes.write_string` borne l'écriture par `array.length`,
+   pas par la capacité. La longueur logique du builder reste dans le
+   record.
+   - `data` : buffer consommé puis rendu.
+   - `need` : nombre d'octets que le buffer doit pouvoir contenir. *)
+fun ensure (data : int8 array, need : int) : int8 array =
+    val cap = array.capacity (borrow data)
+    in
+        if need <= cap then data
+        else
+            val data =
+                array.reserve (data, grown_capacity (cap, need))
+            val grown = array.capacity (borrow data)
+            val _ = array_kernel_set_length (data, grown)
+            in data
+            end
+    end
+
+(* Écrit `text` à la fin. Le buffer grandit par doublement si nécessaire.
+   - `b` : builder consommé puis rendu.
+   - `text` : texte emprunté, non consommé. *)
+fun write_string (b : builder, text : borrow string) : builder =
+    case b of
+        { data = data, length = len } =>
+            val added = string.length (text)
+            val need = len + added
+            val data = ensure (data, need)
+            val offset =
+                bytes.write_string
+                    (borrow data, len, array.capacity (borrow data),
+                     text)
+            in { data = data, length = offset }
+            end
+
+(* Écrit un caractère (0..255). Passe par une chaîne d'un octet : pour de
+   gros volumes, préférer `write_string`.
+   - `b` : builder consommé puis rendu.
+   - `character` : code du caractère. *)
+fun write_char (b : builder, character : int) : builder =
+    val one = string.of_char (character)
+    in write_string (b, borrow one)
+    end
+
+(* Écrit un entier en décimal.
+   - `b` : builder consommé puis rendu.
+   - `number` : entier à écrire. *)
+fun write_int (b : builder, number : int) : builder =
+    case b of
+        { data = data, length = len } =>
+            val need = len + 12
+            val data = ensure (data, need)
+            val offset =
+                bytes.write_int
+                    (borrow data, len, array.capacity (borrow data),
+                     number)
+            in { data = data, length = offset }
+            end
+
+(* Matérialise la chaîne et libère le buffer. Une seule copie, de la
+   longueur logique (la capacité excédentaire n'est pas copiée).
+   - `b` : builder consommé. *)
+fun finish (b : builder) : string =
+    case b of
+        { data = data, length = len } =>
+            val _ = array_kernel_set_length (data, len)
+            in bytes.to_string (data)
+            end

@@ -1,0 +1,41 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+datatype src = SNil | SCons of int * src
+datatype dst = DNil | DCons of int * dst
+
+fun build (n : int, acc : src) : src =
+    if n <= 0 then acc else build (n - 1, SCons ((n % 97, acc)))
+
+fun convert (values : src) : dst result =
+    case values of
+        SNil => Ok (DNil)
+      | SCons ((head, rest)) =>
+            case convert (rest) of
+                Error message => Error (message)
+              | Ok tail => Ok (DCons ((head + 1, tail)))
+
+fun sum (values : dst, acc : int) : int =
+    case values of
+        DNil => acc
+      | DCons ((head, rest)) => sum (rest, acc + head)
+
+fun run (n : int) : int =
+    case convert (build (n, SNil)) of
+        Error message => -1
+      | Ok list => sum (list, 0)
+
+fun turns (left : int, n : int, acc : int) : int =
+    if left <= 0 then acc else turns (left - 1, n, acc + run (n))
+
+fun main () = print_int (turns (8, 200000, 0))

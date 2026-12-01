@@ -1,0 +1,1342 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Yack: a small functional language with explicit memory</title>
+    <meta name="description" content="Yack is a small functional language inspired by SML: ownership, borrowing and lifetimes checked in the frontend, with native compilation through LLVM.">
+    <meta name="theme-color" content="#f7f5ef">
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <a class="skip-link" href="#content">Skip to content</a>
+
+    <header class="site-header">
+        <a class="brand" href="#" aria-label="Yack, home">
+            <img src="favicon.svg" alt="" width="30" height="30">
+            <span>Yack</span>
+        </a>
+        <nav aria-label="Main navigation">
+            <a href="index.html#language">Language</a>
+            <a href="ideas.html">Ideas</a>
+            <details class="nav-more">
+                <summary>More</summary>
+                <div class="nav-menu">
+                    <a href="index.html#examples">Examples</a>
+                    <a href="index.html#web">Web</a>
+                    <a href="ui.html">UI</a>
+                    <a href="index.html#memory">Memory</a>
+                    <a href="index.html#tools">Tools</a>
+                    <a href="index.html#cli">Commands</a>
+                    <a href="index.html#status">Status</a>
+                    <a href="alpage.html">Alpage tutorial</a>
+                    <a href="cli.html">CLI guide</a>
+                    <a href="index.html#quick-start">Quick start</a>
+                </div>
+            </details>
+        </nav>
+        <a class="header-link" href="https://github.com/AsymetricData/yack-public">GitHub <span aria-hidden="true">↗</span></a>
+    </header>
+
+    <main id="content">
+        <section class="hero" aria-labelledby="hero-title">
+            <div class="hero-text">
+                <p class="eyebrow">v0.2.0: an experiment</p>
+                <h1 id="hero-title">A comfortable ML, <span class="accent">without a garbage collector.</span></h1>
+                <p class="lead">
+                    Yack is a language in the ML family, close to SML and OCaml. It is meant to
+                    be pleasant to write: the syntax keeps the same shape, and the only ceremony
+                    it adds is what the types require. Affine and linear types,
+                    together with the ownership rules Rust popularised, take the place of the
+                    garbage collector. The compiler checks ownership in the frontend, places
+                    each free deterministically, and lowers the program through LLVM to a
+                    native binary.
+                </p>
+                <div class="actions">
+                    <a class="btn" href="#quick-start">Quick start</a>
+                    <a class="btn btn-ghost" href="alpage.html">Build a web API</a>
+                    <a class="btn btn-ghost" href="ui.html">See the UI stack</a>
+                    <a class="btn btn-ghost" href="ideas.html">Why Yack</a>
+                </div>
+                <p class="meta">LLVM backend · Linux x86-64 · License to be determined</p>
+            </div>
+
+            <div class="code-card code-tabs" data-tabs aria-label="Yack source and generated LLVM IR">
+                <div class="code-head">
+                    <div class="tabs" role="tablist" aria-label="Code view">
+                        <button class="tab" id="tab-source" type="button" role="tab" aria-selected="true" aria-controls="panel-source" tabindex="0">fact.yack</button>
+                        <button class="tab" id="tab-ways" type="button" role="tab" aria-selected="false" aria-controls="panel-ways" tabindex="-1">fact, three ways</button>
+                        <button class="tab" id="tab-ir" type="button" role="tab" aria-selected="false" aria-controls="panel-ir" tabindex="-1">LLVM IR</button>
+                    </div>
+                    <button class="copy" type="button" data-copy>Copy</button>
+                </div>
+
+                <div class="code-panel" id="panel-source" role="tabpanel" aria-labelledby="tab-source">
+                    <pre><code><span class="kw">fun</span> <span class="fn">fact</span> (n) =
+    <span class="kw">if</span> n = <span class="num">0</span> <span class="kw">then</span> <span class="num">1</span> <span class="kw">else</span> n * fact (n - <span class="num">1</span>)
+
+<span class="kw">fun</span> <span class="fn">main</span> () =
+    print_int (fact (<span class="num">5</span>))</code></pre>
+                    <div class="code-run">
+                        <span class="prompt" aria-hidden="true">$</span>
+                        <code>./yack build examples/fact.yack fact &amp;&amp; ./fact</code>
+                    </div>
+                    <div class="code-out"><span aria-hidden="true">→</span> <code>120</code></div>
+                </div>
+
+                <div class="code-panel" id="panel-ways" role="tabpanel" aria-labelledby="tab-ways" hidden>
+                    <pre><code><span class="dim">(* one function, one clause per pattern *)</span>
+<span class="kw">fun</span> <span class="fn">fact</span> (<span class="num">0</span>) = <span class="num">1</span>
+<span class="kw">fun</span> <span class="fn">fact</span> (n) = n * fact (n - <span class="num">1</span>)
+
+<span class="dim">(* the same, expanded to a case *)</span>
+<span class="kw">fun</span> <span class="fn">fact</span> (n) =
+    <span class="kw">case</span> n <span class="kw">of</span>
+        <span class="num">0</span> => <span class="num">1</span>
+      | _ => n * fact (n - <span class="num">1</span>)
+
+<span class="dim">(* and with if, as in fact.yack *)</span>
+<span class="kw">fun</span> <span class="fn">fact</span> (n) =
+    <span class="kw">if</span> n = <span class="num">0</span> <span class="kw">then</span> <span class="num">1</span> <span class="kw">else</span> n * fact (n - <span class="num">1</span>)</code></pre>
+                    <p class="code-note code-note-dark">
+                        One function, several clauses — pick one form per file. Consecutive
+                        clauses with the same name become a single <code>case</code>, and the
+                        most specific pattern is tried first, so a catch-all clause cannot
+                        hide <code>fact (0)</code>. Clauses must stay contiguous
+                        (<code>E3009</code>) and share one arity (<code>E3019</code>); a
+                        missing case is a compile error (<code>E3021</code>).
+                    </p>
+                </div>
+
+                <div class="code-panel" id="panel-ir" role="tabpanel" aria-labelledby="tab-ir" hidden>
+                    <pre><code><span class="dim">; excerpt: runtime declarations and branch weights omitted</span>
+<span class="kw">define</span> <span class="ty">void</span> <span class="fn">@yack_main</span>() {
+<span class="lbl">entry:</span>
+%call0 = <span class="kw">call</span> <span class="ty">i32</span> <span class="fn">@yack_fact</span>(<span class="ty">i32</span> <span class="num">5</span>)
+<span class="kw">call</span> <span class="ty">i32</span> (<span class="ty">ptr</span>, ...) <span class="fn">@printf</span>(<span class="ty">ptr</span> <span class="fn">@.fmt_int</span>, <span class="ty">i32</span> %call0)
+<span class="kw">ret</span> <span class="ty">void</span>
+}
+<span class="kw">define</span> <span class="ty">i32</span> <span class="fn">@yack_fact</span>(<span class="ty">i32</span> %arg0) {
+<span class="lbl">entry:</span>
+%slot5 = <span class="kw">alloca</span> <span class="ty">i32</span>
+%bin1 = <span class="kw">icmp</span> eq <span class="ty">i32</span> %arg0, <span class="num">0</span>
+<span class="kw">br</span> <span class="ty">i1</span> %bin1, <span class="kw">label</span> %if.then2, <span class="kw">label</span> %if.else3
+<span class="lbl">if.then2:</span>
+<span class="kw">store</span> <span class="ty">i32</span> <span class="num">1</span>, <span class="ty">ptr</span> %slot5
+<span class="kw">br</span> <span class="kw">label</span> %if.join4
+<span class="lbl">if.else3:</span>
+<span class="dim">; n - 1: overflow is a trap, not a wrap</span>
+%arith.ovf7 = <span class="kw">call</span> { <span class="ty">i32</span>, <span class="ty">i1</span> } <span class="fn">@llvm.ssub.with.overflow.i32</span>(<span class="ty">i32</span> %arg0, <span class="ty">i32</span> <span class="num">1</span>)
+%arith.value8 = <span class="kw">extractvalue</span> { <span class="ty">i32</span>, <span class="ty">i1</span> } %arith.ovf7, <span class="num">0</span>
+%arith.flag9 = <span class="kw">extractvalue</span> { <span class="ty">i32</span>, <span class="ty">i1</span> } %arith.ovf7, <span class="num">1</span>
+<span class="kw">br</span> <span class="ty">i1</span> %arith.flag9, <span class="kw">label</span> %arith.overflow10, <span class="kw">label</span> %arith.ok11
+<span class="lbl">arith.overflow10:</span>
+<span class="kw">call</span> <span class="ty">void</span> <span class="fn">@yack_abort_msg</span>(<span class="ty">ptr</span> <span class="fn">@.yack_msg_overflow</span>)
+<span class="kw">unreachable</span>
+<span class="lbl">arith.ok11:</span>
+%call12 = <span class="kw">call</span> <span class="ty">i32</span> <span class="fn">@yack_fact</span>(<span class="ty">i32</span> %arith.value8)
+%arith.ovf14 = <span class="kw">call</span> { <span class="ty">i32</span>, <span class="ty">i1</span> } <span class="fn">@llvm.smul.with.overflow.i32</span>(<span class="ty">i32</span> %arg0, <span class="ty">i32</span> %call12)
+%arith.value15 = <span class="kw">extractvalue</span> { <span class="ty">i32</span>, <span class="ty">i1</span> } %arith.ovf14, <span class="num">0</span>
+%arith.flag16 = <span class="kw">extractvalue</span> { <span class="ty">i32</span>, <span class="ty">i1</span> } %arith.ovf14, <span class="num">1</span>
+<span class="kw">br</span> <span class="ty">i1</span> %arith.flag16, <span class="kw">label</span> %arith.overflow17, <span class="kw">label</span> %arith.ok18
+<span class="lbl">arith.overflow17:</span>
+<span class="kw">call</span> <span class="ty">void</span> <span class="fn">@yack_abort_msg</span>(<span class="ty">ptr</span> <span class="fn">@.yack_msg_overflow</span>)
+<span class="kw">unreachable</span>
+<span class="lbl">arith.ok18:</span>
+<span class="kw">store</span> <span class="ty">i32</span> %arith.value15, <span class="ty">ptr</span> %slot5
+<span class="kw">br</span> <span class="kw">label</span> %if.join4
+<span class="lbl">if.join4:</span>
+%if19 = <span class="kw">load</span> <span class="ty">i32</span>, <span class="ty">ptr</span> %slot5
+<span class="kw">ret</span> <span class="ty">i32</span> %if19
+}
+
+<span class="kw">define</span> <span class="ty">i32</span> <span class="fn">@main</span>() {
+<span class="lbl">entry:</span>
+  <span class="kw">call</span> <span class="ty">void</span> <span class="fn">@yack_main</span>()
+  <span class="kw">ret</span> <span class="ty">i32</span> <span class="num">0</span>
+}</code></pre>
+                    <p class="code-note code-note-dark">
+                        Generated by <code>yack llvm examples/fact.yack</code>: functions,
+                        control flow, the native entry point, and the overflow trap that
+                        makes <code>+</code> and <code>*</code> abort instead of wrapping.
+                    </p>
+                </div>
+            </div>
+
+        </section>
+
+        <section class="section" id="language" aria-labelledby="language-title">
+            <div class="section-head">
+                <p class="section-label">01. Language</p>
+                <h2 id="language-title">A small core with inferred types</h2>
+                <p>
+                    The core is deliberately narrow: module-level functions, recursion,
+                    <code>case</code>, records, tuples and generic datatypes, with no classes,
+                    loop syntax or closures that outlive the call they are passed to. Integer literals are checked against the
+                    width they are used at, so a value that does not fit is a compile error.
+                </p>
+                <p>
+                    Blocks are compact: <code>let</code> and <code>end</code> are optional,
+                    so a block starts directly with <code>val</code> and closes with
+                    <code>in expr</code>.
+                </p>
+            </div>
+
+            <div class="features">
+                <article class="feature">
+                    <h3>Inferred types</h3>
+                    <p>
+                        Hindley-Milner inference with <code>'a</code> and <code>''a</code>
+                        generics; numeric constraints are resolved and generic functions
+                        monomorphised at compile time.
+                    </p>
+                </article>
+                <article class="feature">
+                    <h3>Pattern matching</h3>
+                    <p>
+                        Nested <code>case</code> expressions, guards, exhaustiveness checking,
+                        and patterns for lists and strings.
+                    </p>
+                </article>
+                <article class="feature">
+                    <h3>Modules and packages</h3>
+                    <p>
+                        Imports can be qualified, selective or aliased. Local dependencies live
+                        in a plain <code>yack.toml</code>.
+                    </p>
+                </article>
+                <article class="feature">
+                    <h3>Useful diagnostics</h3>
+                    <p>
+                        Every error has a stable code, a span, a note and often a suggestion.
+                    </p>
+                </article>
+            </div>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="file">try.yack</span>
+                    <button class="copy" type="button" data-copy>Copy</button>
+                </div>
+                <pre><code data-lang="yack">fun parse_int (text : string) : int result =
+    case string_to_int (&amp;text) of
+        None =&gt; Error ("not an integer: " ^ text)
+      | Some value =&gt; Ok (value)
+
+fun add_from_text (left : string, right : string) : int result =
+    val a = parse_int (left)?
+    val b = parse_int (right)?
+    in Ok (a + b)</code></pre>
+            </div>
+            <p>
+                The postfix <code>?</code> returns early with <code>Error</code> (or <code>None</code>)
+                from a function that declares a <code>result</code> (or <code>option</code>) return
+                type, so a chain of <code>case</code> expressions becomes one line per step. It is
+                checked at compile time: it must be the whole right-hand side of a <code>val</code>
+                in a <code>let</code> or <code>arena</code> block (<code>E2010</code>), and the
+                function must declare that return type (<code>E2011</code>).
+            </p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="file">fallback.yack</span>
+                    <button class="copy" type="button" data-copy>Copy</button>
+                </div>
+                <pre><code data-lang="yack">fun require_age (age : int option) : int result =
+    val value = age ?: Error ("age is required")
+    in
+        if value &lt; 0 then Error ("age is negative")
+        else Ok (value)
+    end
+
+fun whoami (ctx : Ctx.t, request : consume Request.t) : Reply.t =
+    val name =
+        Request.header (&amp;request, "x-user") ?: Reply.fail (
+            AppError.bad_request ("missing x-user header")
+        )
+    in Reply.ok (Response.text ("hello, " ^ name)) end</code></pre>
+            </div>
+            <p>
+                The infix <code>?:</code> is the explicit fallback. When the operand is
+                <code>None</code> (or <code>Error</code>), the fallback becomes the result of the
+                <em>whole block</em>: the rest of the block is skipped, so the fallback must have
+                the block's result type. In a handler returning <code>Reply.t</code>, that fallback
+                is a reply, not a default string. A <code>result</code> operand can bind or ignore
+                its message with <code>e ?: err =&gt; fallback</code> or
+                <code>e ?: _ =&gt; fallback</code>. For a plain default value that keeps the rest of
+                the block running, use <code>option.unwrap_or (value, default)</code> (the
+                <code>|&gt;</code> form is <code>value |&gt; option.unwrap_or (default)</code>).
+            </p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="file">operators.yack</span>
+                    <button class="copy" type="button" data-copy>Copy</button>
+                </div>
+                <pre><code data-lang="yack">fun (|?) (value : 'a option, fallback : 'a) : 'a =
+    case value of
+        Some x =&gt; x
+      | None =&gt; fallback
+
+fun main () : unit =
+    print_int (None |? 4 + 1)</code></pre>
+            </div>
+            <p>
+                An operator is a function of two parameters, declared as <code>fun (|?) (a, b)</code>
+                and called infix as <code>a |? b</code> or prefix as <code>(|?) (a, b)</code>. Its
+                precedence comes from the first character, as in OCaml, so <code>None |? 4 + 1</code>
+                is <code>None |? (4 + 1)</code>. Modules export operators like any other name
+                (<code>import m.{(|?)}</code>), and the formatter and the language server know them.
+            </p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="file">strings.yack</span>
+                    <button class="copy" type="button" data-copy>Copy</button>
+                </div>
+                <pre><code data-lang="yack">fun main () : unit =
+    val name = "bob"
+    val n = 3
+    val _ = print_string ("user ${name} has ${n + 1} items")
+    in ()</code></pre>
+            </div>
+            <p>
+                <code>${x}</code> inside a string inserts any Yack expression, desugared to
+                <code>sprintf</code>. <code>%</code> is doubled for you, and <code>\$</code> is a literal
+                dollar sign. An interpolated string cannot contain another one (<code>E2013</code>).
+            </p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="file">colors.yack</span>
+                    <button class="copy" type="button" data-copy>Copy</button>
+                </div>
+                <pre><code data-lang="yack">datatype color = Red | Orange | Blue
+
+fun warm (c : color) : int =
+    case c of
+        Red | Orange => 1
+      | Blue => 0
+
+fun main () : unit = print_int (warm (Orange))</code></pre>
+            </div>
+            <p>
+                An or-pattern such as <code>Red | Orange</code> shares one body, and one guard if
+                there is one, between its alternatives. Every alternative must bind the same names,
+                and or-patterns are accepted only at the top of a branch (<code>E2014</code>).
+            </p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="file">point.yack</span>
+                    <button class="copy" type="button" data-copy>Copy</button>
+                </div>
+                <pre><code data-lang="yack">type point = { x : int, y : int, label : string }
+
+fun moved (p : point) : point =
+    { p with x = p.x + 1, label = p.label ^ "!" }
+
+fun main () : unit =
+    val q = moved ({ x = 1, y = 2, label = "p" })
+    in print_string (q.label)</code></pre>
+            </div>
+            <p>
+                <code>{ p with x = p.x + 1 }</code> copies <code>p</code> and replaces the listed
+                fields; the new value can read the old fields. The base must have a known record type
+                (<code>E3049</code>), and it is consumed: using <code>p</code> afterwards is
+                <code>E0402</code>.
+            </p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="file">scale.yack</span>
+                    <button class="copy" type="button" data-copy>Copy</button>
+                </div>
+                <pre><code data-lang="yack">import yack/list
+
+fun sum (values : int list) : int =
+    case values of
+        [] => 0
+      | head :: rest => head + sum (rest)
+
+fun scale_all (values : int list, k : int) : int list =
+    values |&gt; list.map (x =&gt; x * k)
+
+fun main () : unit =
+    val values = [1, 2, 3]
+    in
+        print_int (sum (scale_all (values, 5)))</code></pre>
+            </div>
+            <p>
+                The lambda <code>x =&gt; x * k</code> captures <code>k</code> and goes straight to
+                <code>list.map</code>, which calls it. The compiler specializes <code>map</code> for
+                that lambda: <code>k</code> becomes an ordinary parameter and no closure value is
+                allocated. A capturing lambda that is stored or returned is still refused.
+            </p>
+        </section>
+
+        <section class="section" id="extensions" aria-labelledby="extensions-title">
+            <div class="section-head">
+                <p class="section-label">02. Extensions</p>
+                <h2 id="extensions-title">Language extensions written in Yack</h2>
+                <p>
+                    An extension is an ordinary Yack program. The compiler builds it with the same
+                    <code>yack</code>, caches the binary, writes one JSON request to its stdin and
+                    parses the Yack source it prints back in place of the construct, much as OCaml's
+                    ppx rewriters do, with one program per extension. The standard library provides
+                    <code>embed</code>, <code>env</code> and <code>deriving</code>; a project declares
+                    its own in <code>yack.toml</code>.
+                </p>
+            </div>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="file">config.yack</span>
+                    <button class="copy" type="button" data-copy>Copy</button>
+                </div>
+                <pre><code data-lang="yack">fun main () : unit =
+    val home = [%env "HOME"]
+    val commit = [%env "GIT_SHA" "dev"]
+    in
+        print_string ("built in ${home} at ${commit}")</code></pre>
+            </div>
+            <p>
+                <code>[%embed "file"]</code> becomes the contents of a file, relative to the source,
+                as a string literal, and <code>[%env "NAME"]</code> reads an environment variable with
+                an optional default. Both are expressions, so they can stand anywhere a value can.
+            </p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="file">user.yack</span>
+                    <button class="copy" type="button" data-copy>Copy</button>
+                </div>
+                <pre><code data-lang="yack">import yack/json
+import yack/string
+
+type user = { id : int, name : string, admin : bool }
+[@@deriving eq, show, json]
+
+fun main () : unit =
+    val u = { id = 7, name = "alice", admin = false }
+    val _ = print_string (user_to_string (&amp;u))
+    val _ = print_string (json.to_string (user_to_json (u)))
+    in ()</code></pre>
+            </div>
+            <p>
+                <code>[@@deriving eq, show, json]</code> is an attribute on the declaration. It adds
+                <code>user_eq</code>, <code>user_to_string</code>, <code>user_to_json</code> and
+                <code>user_from_json</code> after it. The compiler has no deriving logic of its own:
+                the extension reads the declaration and writes the functions. <code>json</code> covers
+                records with <code>int</code>, <code>bool</code> and <code>string</code> fields, and
+                needs <code>import yack/json</code>.
+            </p>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="file">yack.toml</span>
+                    <button class="copy" type="button" data-copy>Copy</button>
+                </div>
+                <pre><code data-lang="toml">[package]
+name = "ext_project"
+version = "0.1.0"
+
+[extensions]
+upper = "upper.yack"</code></pre>
+            </div>
+
+            <div class="code-card">
+                <div class="code-head">
+                    <span class="file">upper.yack</span>
+                    <button class="copy" type="button" data-copy>Copy</button>
+                </div>
+                <pre><code data-lang="yack">(* Extension [%upper "text"]: returns the text in upper case. *)
+import yack/ext
+import yack/json
+import yack/string
+
+fun expand (request : &amp;ext.request) : string result =
+    val payload = ext.payload (request)
+    val value = json.parse (&amp;payload)?
+    val text = json.as_string (value)?
+    val upper = string.to_upper (&amp;text)
+    in
+        Ok (ext.string_literal (&amp;upper))
+
+fun main () : unit = ext.serve (expand)</code></pre>
+            </div>
+            <p>
+                A project extension is a program listed in the <code>[extensions]</code> section of its
+                <code>yack.toml</code>. With the file above, <code>print_string ([%upper "abc"])</code>
+                prints <code>ABC</code>. An unknown name is <code>E2016</code>; a failure, a timeout
+                or a loop is <code>E2017</code>; Yack source that does not parse is <code>E2018</code>.
+                An extension's own source cannot use extensions. Extensions declared by dependencies
+                do not run in this version.
+            </p>
+            <p class="section-link">
+                <a class="text-link" href="https://github.com/AsymetricData/yack-public/blob/main/docs/extensions.md">The extension protocol and how to write one <span aria-hidden="true">↗</span></a>
+            </p>
+        </section>
+
+        <section class="section" id="examples" aria-labelledby="examples-title">
+            <div class="section-head">
+                <p class="section-label">03. Examples</p>
+                <h2 id="examples-title">Five small example programs</h2>
+                <p>
+                    Lists, modules, datatypes, diagnostics and a UI view. All five examples go
+                    through the same frontend, type checker and ownership rules. The grey hints show
+                    inferred types; hover one, or the underline in the last example, to see
+                    what the language server reports.
+                </p>
+            </div>
+
+            <div class="snippets">
+                <div class="snippet">
+                    <div class="code-card">
+                        <div class="code-head">
+                            <div class="code-status">
+                                <span class="file">sum.yack</span>
+                                <span class="lsp-pill">2 hints</span>
+                            </div>
+                            <button class="copy" type="button" data-copy>Copy</button>
+                        </div>
+                        <pre><code><span class="kw">fun</span> <span class="fn">sum</span> (values : <span class="ty">int list</span>) : <span class="ty">int</span> =
+    <span class="kw">case</span> values <span class="kw">of</span>
+        [] =&gt; <span class="num">0</span>
+      | head<span class="inlay" data-inlay data-tip="Inferred type · int" tabindex="0"> : int</span> :: tail<span class="inlay" data-inlay data-tip="Inferred type · int list" tabindex="0"> : int list</span> =&gt; head + sum (tail)
+
+<span class="kw">fun</span> <span class="fn">main</span> () =
+    print_int (sum ([<span class="num">1</span>, <span class="num">2</span>, <span class="num">3</span>]))</code></pre>
+                        <div class="code-out"><span aria-hidden="true">→</span> <code>6</code></div>
+                    </div>
+                    <p class="snippet-caption"><strong>Pattern matching.</strong> Lists, recursion and exhaustiveness checking.</p>
+                </div>
+
+                <div class="snippet">
+                    <div class="code-card">
+                        <div class="code-head">
+                            <div class="code-status">
+                                <span class="file">map.yack</span>
+                                <span class="lsp-pill">2 hints</span>
+                            </div>
+                            <button class="copy" type="button" data-copy>Copy</button>
+                        </div>
+                        <pre><code><span class="kw">import</span> yack/list
+
+<span class="kw">fun</span> <span class="fn">double</span> (x : <span class="ty">int</span>) : <span class="ty">int</span> = x * <span class="num">2</span>
+
+<span class="kw">fun</span> <span class="fn">main</span> () =
+    <span class="kw">val</span> values<span class="inlay" data-inlay data-tip="Inferred type · int list" tabindex="0"> : int list</span> = [<span class="num">1</span>, <span class="num">2</span>, <span class="num">3</span>]
+    <span class="kw">val</span> mapped<span class="inlay" data-inlay data-tip="Inferred type · int list" tabindex="0"> : int list</span> = list.map (values, double)
+    <span class="kw">in</span> print_int (list.length (mapped))</code></pre>
+                        <div class="code-out"><span aria-hidden="true">→</span> <code>3</code></div>
+                    </div>
+                    <p class="snippet-caption"><strong>Modules.</strong> Higher-order functions, passed by name.</p>
+                </div>
+
+                <div class="snippet">
+                    <div class="code-card">
+                        <div class="code-head">
+                            <div class="code-status">
+                                <span class="file">shape.yack</span>
+                                <span class="lsp-pill">2 hints</span>
+                            </div>
+                            <button class="copy" type="button" data-copy>Copy</button>
+                        </div>
+                        <pre><code><span class="kw">datatype</span> shape =
+    Circle <span class="kw">of</span> <span class="ty">int</span>
+  | Square <span class="kw">of</span> <span class="ty">int</span>
+
+<span class="kw">fun</span> <span class="fn">area</span> (shape) =
+    <span class="kw">case</span> shape <span class="kw">of</span>
+        Circle (r<span class="inlay" data-inlay data-tip="Inferred type · int" tabindex="0"> : int</span>) =&gt; <span class="num">3</span> * r * r
+      | Square (side<span class="inlay" data-inlay data-tip="Inferred type · int" tabindex="0"> : int</span>) =&gt; side * side
+
+<span class="kw">fun</span> <span class="fn">main</span> () =
+    print_int (area (Square (<span class="num">4</span>)))</code></pre>
+                        <div class="code-out"><span aria-hidden="true">→</span> <code>16</code></div>
+                    </div>
+                    <p class="snippet-caption"><strong>Datatypes.</strong> Payloads, constructors and case analysis.</p>
+                </div>
+
+                <div class="snippet">
+                    <div class="code-card">
+                        <div class="code-head">
+                            <div class="code-status">
+                                <span class="file">move.yack</span>
+                                <span class="lsp-pill error">1 diagnostic</span>
+                            </div>
+                            <button class="copy" type="button" data-copy>Copy</button>
+                        </div>
+                        <pre><code><span class="kw">type</span> user : Affine = { name : <span class="ty">string</span> }
+
+<span class="kw">fun</span> <span class="fn">main</span> () =
+    <span class="kw">val</span> user : user = { name = <span class="str">"ada"</span> }
+    <span class="kw">val</span> moved = user<span class="inlay" data-inlay data-tip="Inferred type · user" tabindex="0"> : user</span>
+    <span class="kw">val</span> name = <span class="diag-target" data-tip="E0402 · used after move&#10;user.name no longer owns this value: it was moved out earlier.&#10;Hint: move this use before the transfer, or use another field.">user.name</span>
+    <span class="kw">in</span> print_string (name)</code></pre>
+                        <div class="diagnostic">
+                            <span class="diag-code">E0402</span>
+                            <span class="diag-msg">value <code>user.name</code> is used after being moved</span>
+                            <span class="diag-note">note: move this use before the transfer</span>
+                        </div>
+                    </div>
+                    <p class="snippet-caption"><strong>Diagnostics.</strong> Stable codes, notes and suggestions for a repair.</p>
+                </div>
+                <div class="snippet">
+                    <div class="code-card">
+                        <div class="code-head">
+                            <div class="code-status">
+                                <span class="file">view.yack</span>
+                                <span class="lsp-pill">UI</span>
+                            </div>
+                            <button class="copy" type="button" data-copy>Copy</button>
+                        </div>
+                        <pre><code><span class="kw">datatype</span> msg = Increment
+
+<span class="kw">fun</span> <span class="fn">view</span> (clicks : <span class="ty">int</span>) : <span class="ty">msg E.t</span> =
+    E.div ()
+    |&gt; E.flex_col ()
+    |&gt; E.p (<span class="num">1</span>)
+    |&gt; E.gap (<span class="num">1</span>)
+    |&gt; E.child (C.text (Theme.dark (), <span class="str">"clicks "</span> ^ int_to_string (clicks)))
+    |&gt; E.child (C.button (Theme.dark (), <span class="str">"+1"</span>, Increment))</code></pre>
+                        <div class="code-out"><span aria-hidden="true">→</span> <code>window</code></div>
+                    </div>
+                    <p class="snippet-caption"><strong>UI.</strong> Declarative elements, pipelines and click messages.</p>
+                </div>
+            </div>
+
+            <p class="section-link">
+                <a class="text-link" href="cli.html">Command-line tools: a small ls, cat and wc <span aria-hidden="true">→</span></a>
+            </p>
+        </section>
+
+        <section class="section memory" id="memory" aria-labelledby="memory-title">
+            <div class="section-head">
+                <p class="section-label">04. Memory</p>
+                <h2 id="memory-title">Every value declares how it is used</h2>
+                <p>
+                    Each value is <code>Copy</code>, <code>Affine</code> or
+                    <code>Linear</code>. The compiler tracks moves and borrows, then places
+                    <code>free</code> after the last owner.
+                </p>
+            </div>
+
+            <div class="memory-grid">
+                <div class="code-card code-card-light">
+                    <div class="code-head">
+                        <span class="file">render.yack</span>
+                        <button class="copy" type="button" data-copy>Copy</button>
+                    </div>
+                    <pre><code><span class="kw">fun</span> <span class="fn">render</span> (request : string) : string =
+    <span class="kw">arena</span>
+        <span class="kw">val</span> path = string_slice (<span class="kw">borrow</span> request, <span class="num">0</span>, <span class="num">8</span>)
+        <span class="kw">val</span> body = <span class="str">"hello "</span> ^ path
+    <span class="kw">in</span>
+        body
+    <span class="kw">end</span></code></pre>
+                    <p class="code-note">
+                        At <code>end</code>, the block's temporaries are released at once.
+                        A temporary value cannot escape the block.
+                    </p>
+                </div>
+
+                <div class="memory-copy">
+                    <ul class="plain-list">
+                        <li>
+                            <strong>No collector.</strong> Ownership and lifetimes decide when
+                            memory is released, so frees stay deterministic. The annotations the
+                            model adds are the ceremony the types require.
+                        </li>
+                        <li>
+                            <strong>Checked borrows.</strong> A borrow is shared or mutable, its
+                            provenance is explicit, and conflicting loans are reported.
+                        </li>
+                        <li>
+                            <strong>Explicit deep copies.</strong> <code>clone (&amp;value)</code>
+                            copies a value into a fresh owner, with no shared cell or string.
+                            Linear values, arrays, maps and resources are refused
+                            (<code>E3057</code>), so a second owner never appears by accident.
+                        </li>
+                        <li>
+                            <strong>Temporary arenas.</strong> Request-scoped memory can be
+                            released in one step at the end of a block, without leaving the
+                            language model.
+                        </li>
+                        <li>
+                            <strong>Checked again after lowering.</strong> After lowering, every
+                            function is rebuilt as an SSA graph and ownership is checked again on
+                            every path: each owned value is freed exactly once and never used
+                            afterwards.
+                        </li>
+                        <li>
+                            <strong>Pass-through allocations.</strong> The graph knows the last
+                            use, so <code>a ^ b ^ c</code> chains fuse and an accumulator grows
+                            in place instead of being copied.
+                        </li>
+                        <li>
+                            <strong>Failures stop the program.</strong> An allocation that cannot
+                            be served aborts with <code>[yack] out of memory</code>. Integer
+                            overflow aborts instead of wrapping, and a thread that cannot be
+                            created is reported. There is no silent null pointer.
+                        </li>
+                    </ul>
+                    <p class="memory-foot">
+                        <code>yack arena</code>, <code>yack alloc-map</code> and
+                        <code>--trace-alloc</code> show what is allocated, freed or kept.
+                    </p>
+                </div>
+            </div>
+        </section>
+
+        <section class="section" id="tools" aria-labelledby="tools-title">
+            <div class="section-head">
+                <p class="section-label">05. Tools</p>
+                <h2 id="tools-title">The compiler and its tools</h2>
+            </div>
+
+            <div class="tools">
+                <article class="tool">
+                    <code>yack new</code>
+                    <p>Creates a project from a template: hello, cli, web or tui.</p>
+                </article>
+                <article class="tool">
+                    <code>yack check</code>
+                    <p>Runs the lexer, parser, resolution, types and ownership. It prints nothing when the program is fine.</p>
+                </article>
+                <article class="tool">
+                    <code>yack fmt</code>
+                    <p>Rewrites a file in one canonical form. A second run changes nothing.</p>
+                </article>
+                <article class="tool">
+                    <code>yack build</code>
+                    <p>Lowers the typed IR to LLVM, calls clang, and writes a native executable.</p>
+                </article>
+                <article class="tool">
+                    <code>yack run</code>
+                    <p>Builds and runs the project entry, or a single file.</p>
+                </article>
+                <article class="tool">
+                    <code>yack lsp</code>
+                    <p>Diagnostics, inlay hints, completion, hover and quick fixes; go to definition, references and rename across files; semantic tokens, signature help, call hierarchy and formatting. Hover on <code>?</code> says where the early return goes. It is a native binary, so it does not need Node.</p>
+                </article>
+            </div>
+
+            <p>
+                The standard library has 29 modules, including six that reach the system:
+                <code>yack/fs</code> for directories and metadata, <code>yack/file</code> for
+                streaming handles, <code>yack/process</code> for running programs,
+                <code>yack/net</code> for DNS and TCP, <code>yack/time</code> for clocks and
+                dates, and <code>yack/random</code> for kernel random bytes. They use an
+                <code>extern</code> mechanism reserved for the standard library; descriptors
+                are opened with <code>O_CLOEXEC</code>, interrupted calls are retried, and
+                errors carry the errno in a <code>result</code> value.
+                Recent string and JSON work cuts allocations: case conversion writes into one byte buffer,
+                <code>string.split</code> and <code>lines</code> keep a stack depth that does not
+                grow with the input, and the JSON encoder joins its output once.
+                <code>yack/json_fast</code> reads a document in place with vendored yyjson: a 5.4&nbsp;MB
+                file takes about 13&nbsp;ms against 51&nbsp;ms for <code>json.parse</code> with <code>take_*</code>.
+                Standard library functions take the value they work on first, as in
+                <code>list.map (values, f)</code>, so <code>x |&gt; f (a)</code> is simply
+                <code>f (x, a)</code>. Readers borrow their container instead of consuming
+                it: <code>args.get_option (&amp;parsed, &amp;&quot;name&quot;)</code>,
+                <code>map.keys (&amp;map)</code>, <code>json.get_int (&amp;fields,
+                &amp;&quot;count&quot;)</code> and <code>list.count_int (&amp;values,
+                3)</code> can run several times on the same value.
+                <code>sort.sort_by</code> orders a list with a comparator,
+                <code>list.dedup_int</code> drops adjacent duplicates, and closing
+                handlers and middleware are deep-copied with <code>clone</code>.
+            </p>
+
+            <p class="section-link">
+                <a class="text-link" href="cli.html">Argument parsing, colours and a tiny TUI in the standard library <span aria-hidden="true">→</span></a>
+            </p>
+        </section>
+
+        <section class="section" id="cli" aria-labelledby="cli-title">
+            <div class="section-head">
+                <p class="section-label">06. Command line</p>
+                <h2 id="cli-title">Scaffold, check, format and build</h2>
+                <p>
+                    The output below comes from the binary. A project is created with
+                    <code>yack new</code>, checked with <code>yack check</code>, formatted with
+                    <code>yack fmt</code> and built with <code>yack build</code>. There is no
+                    package manager and no hand-written build configuration.
+                </p>
+            </div>
+
+            <div class="code-card code-tabs" data-tabs>
+                <div class="code-head">
+                    <div class="tabs" role="tablist" aria-label="Command-line demo">
+                        <button class="tab" id="tab-new" type="button" role="tab" aria-selected="true" aria-controls="panel-new" tabindex="0">yack new</button>
+                        <button class="tab" id="tab-menu" type="button" role="tab" aria-selected="false" aria-controls="panel-menu" tabindex="-1">template menu</button>
+                        <button class="tab" id="tab-check" type="button" role="tab" aria-selected="false" aria-controls="panel-check" tabindex="-1">yack check</button>
+                        <button class="tab" id="tab-fmt" type="button" role="tab" aria-selected="false" aria-controls="panel-fmt" tabindex="-1">yack fmt</button>
+                        <button class="tab" id="tab-build" type="button" role="tab" aria-selected="false" aria-controls="panel-build" tabindex="-1">yack build</button>
+                    </div>
+                    <button class="copy" type="button" data-copy>Copy</button>
+                </div>
+
+                <div class="code-panel" id="panel-new" role="tabpanel" aria-labelledby="tab-new">
+                    <pre><code><span class="term-cmd">$ yack new skein --template cli</span>
+
+  ╭─ yack new ───────────────────────────────────────────╮
+  │ Create a new Yack project.                           │
+  ╰──────────────────────────────────────────────────────╯
+
+<span class="term-ok">  ✔ Created skein/</span>
+<span class="term-ok">  ✔ Wrote yack.toml</span>
+<span class="term-ok">  ✔ Wrote src/main.yack</span>
+<span class="term-ok">  ✔ Wrote README.md</span>
+<span class="term-ok">  ✔ Wrote .gitignore</span>
+
+  ╭─ skein  -  cli ─────────────────────────────────────╮
+  │  yack.toml                                           │
+  │  src/main.yack                                       │
+  │  README.md                                           │
+  │  .gitignore                                          │
+  ╰──────────────────────────────────────────────────────╯
+
+  Next steps
+    ❯ cd skein
+    ❯ yack run
+    ❯ yack build src/main.yack app &amp;&amp; ./app --name Ada
+
+  Happy yacking !</code></pre>
+                    <p class="code-note code-note-dark">
+                        <code>--template</code> (or <code>-t</code>) picks a starting point:
+                        <code>hello</code>, <code>cli</code>, <code>web</code> (an Alpage
+                        server on port 8080) or <code>tui</code>. The manifest points at the
+                        libraries in the source tree, so the project builds from any
+                        directory.
+                    </p>
+                </div>
+
+                <div class="code-panel" id="panel-menu" role="tabpanel" aria-labelledby="tab-menu" hidden>
+                    <pre><code><span class="term-cmd">$ yack new skein</span>
+
+  ╭─ template ───────────────────────────────────────────╮
+  │  Pick a starting point.                              │
+  │                                                      │
+  │  ❯ 1. hello  minimal program                         │
+  │    2. cli  command-line app                          │
+  │    3. web  Alpage HTTP server                        │
+  │    4. tui  terminal UI                               │
+  ╰──────────────────────────────────────────────────────╯
+
+  Template (1)
+  ❯</code></pre>
+                    <p class="code-note code-note-dark">
+                        On a TTY, the same list appears as a numbered menu when
+                        <code>--template</code> is omitted. The name comes first, then the
+                        template, with <code>hello</code> as the default.
+                    </p>
+                </div>
+
+                <div class="code-panel" id="panel-check" role="tabpanel" aria-labelledby="tab-check" hidden>
+                    <pre><code><span class="term-cmd">$ yack check src/main.yack</span>
+<span class="term-cmd">$ echo $?</span>
+0
+
+<span class="term-cmd">$ yack check broken.yack</span>
+<span class="term-err">error[E0402]: value `user` is used after being moved</span>
+  --&gt; broken.yack:4:22
+  |
+ 4 |     in print_string (user)
+  |                      ^^^^
+   = note: the value was already transferred to another owner
+   = hint: move the use before the transfer, or copy the value if its type is Copy
+<span class="term-cmd">$ echo $?</span>
+1</code></pre>
+                    <p class="code-note code-note-dark">
+                        Silent and exit status <code>0</code> when everything is fine. An
+                        error carries a stable code, the span, a note and a repair hint.
+                        <code>yack lsp</code> publishes the same diagnostics in your editor.
+                    </p>
+                </div>
+
+                <div class="code-panel" id="panel-fmt" role="tabpanel" aria-labelledby="tab-fmt" hidden>
+                    <pre><code><span class="term-cmd">$ cat ugly.yack</span>
+fun main () = val xs=[1,2,3]
+ in print_int(list_length(xs))
+
+<span class="term-cmd">$ yack fmt ugly.yack</span>
+fun main () =
+    val xs = [1, 2, 3]
+    in
+        print_int (list_length (xs))
+
+<span class="term-cmd">$ yack fmt --check ugly.yack</span>
+ugly.yack: not formatted
+<span class="term-cmd">$ echo $?</span>
+1</code></pre>
+                    <p class="code-note code-note-dark">
+                        <code>yack fmt</code> prints the canonical form of a file or of
+                        standard input. <code>--write</code> rewrites in place and
+                        <code>--check</code> exits <code>1</code> on a stale file, so CI can
+                        gate it. The formatter is idempotent.
+                    </p>
+                </div>
+
+                <div class="code-panel" id="panel-build" role="tabpanel" aria-labelledby="tab-build" hidden>
+                    <pre><code><span class="term-cmd">$ yack build src/main.yack app</span>
+<span class="term-ok">  ✔ Checked src/main.yack                 14ms</span>
+<span class="term-ok">  ✔ Lowered to typed IR                   11ms</span>
+<span class="term-ok">  ✔ Wrote app.ll                          5ms</span>
+<span class="term-ok">  ✔ Binary                                127.5 KiB (130,584 bytes) at app</span>
+
+<span class="term-cmd">$ ./app --name Ada</span>
+Hello from Ada !</code></pre>
+                    <p class="code-note code-note-dark">
+                        <code>yack build</code> checks, lowers to typed IR, writes LLVM IR and
+                        calls <code>clang</code>; timings vary by machine. On a TTY the steps
+                        animate, and <code>YACK_PROGRESS=0</code> keeps them quiet. This
+                        project is the scaffold with its usage and exit handling; the
+                        smaller binary in the table below is the bare comparison program.
+                    </p>
+                </div>
+            </div>
+
+            <div class="sub-head">
+                <h3>The same program in four languages</h3>
+                <p>
+                    Each version implements the same contract: an optional <code>--name</code>
+                    value, <code>Yack</code> as the default, one greeting, and a usage error on
+                    an unknown flag. Every version uses its language's idiomatic parser.
+                    <code>flag</code> and <code>clap</code> print that error and exit inside the
+                    parser; Yack returns it as a value, so the branch appears in the source.
+                </p>
+            </div>
+
+            <div class="code-card code-tabs" data-tabs>
+                <div class="code-head">
+                    <div class="tabs" role="tablist" aria-label="Same program in four languages">
+                        <button class="tab" id="tab-cli-yack" type="button" role="tab" aria-selected="true" aria-controls="panel-cli-yack" tabindex="0">Yack</button>
+                        <button class="tab" id="tab-cli-go" type="button" role="tab" aria-selected="false" aria-controls="panel-cli-go" tabindex="-1">Go</button>
+                        <button class="tab" id="tab-cli-ts" type="button" role="tab" aria-selected="false" aria-controls="panel-cli-ts" tabindex="-1">TypeScript</button>
+                        <button class="tab" id="tab-cli-rust" type="button" role="tab" aria-selected="false" aria-controls="panel-cli-rust" tabindex="-1">Rust</button>
+                    </div>
+                    <button class="copy" type="button" data-copy>Copy</button>
+                </div>
+
+                <div class="code-panel" id="panel-cli-yack" role="tabpanel" aria-labelledby="tab-cli-yack">
+                    <pre><code data-lang="yack" data-from="bench/cli_size/main.yack">import yack/args
+import yack/io
+import yack/option
+import yack/os
+
+(* A CLI: `app --name Ada` prints a greeting. *)
+fun main () =
+    case args.parse (
+        os.command_args (),
+        [args.Opt ((&quot;name&quot;, None, &quot;who to greet&quot;, Some (&quot;Yack&quot;)))]
+    ) of
+        Error message =&gt; io.eprint_line (borrow message)
+      | Ok parsed =&gt;
+          val name = args.get_option (&amp;parsed, &amp;&quot;name&quot;) |&gt; option.unwrap_or (&quot;Yack&quot;)
+          val line = &quot;Hello from &quot; ^ name ^ &quot; !&quot;
+          in
+              io.print_line (borrow line)
+          end
+</code></pre>
+                    <p class="code-note code-note-dark">
+                        The option is a declared <code>args.spec</code>: the flag name,
+                        its help text and its default live in one value, and usage is
+                        generated from it. A bad flag comes back as an <code>Error</code>
+                        value, so the caller handles it; <code>option.unwrap_or</code> owns the
+                        default.
+                    </p>
+                </div>
+
+                <div class="code-panel" id="panel-cli-go" role="tabpanel" aria-labelledby="tab-cli-go" hidden>
+                    <pre><code data-lang="go" data-from="bench/cli_size/main.go">package main
+
+import (
+	&quot;flag&quot;
+	&quot;fmt&quot;
+)
+
+func main() {
+	name := flag.String(&quot;name&quot;, &quot;Yack&quot;, &quot;who to greet&quot;)
+	flag.Parse()
+	fmt.Println(&quot;Hello from &quot; + *name + &quot; !&quot;)
+}</code></pre>
+                    <p class="code-note code-note-dark">
+                        Go's <code>flag</code> does the same job with the standard
+                        library, and memory stays the garbage collector's concern.
+                    </p>
+                </div>
+
+                <div class="code-panel" id="panel-cli-ts" role="tabpanel" aria-labelledby="tab-cli-ts" hidden>
+                    <pre><code data-lang="ts" data-from="bench/cli_size/main.ts">const args: string[] = process.argv.slice(2)
+const index: number = args.indexOf(&quot;--name&quot;)
+const name: string = index === -1 ? &quot;Yack&quot; : args[index + 1]
+console.log(`Hello from ${name} !`)</code></pre>
+                    <p class="code-note code-note-dark">
+                        Shortest to write, but the program is a script: it needs a runtime
+                        (Node or Bun) on the machine that runs it.
+                    </p>
+                </div>
+
+                <div class="code-panel" id="panel-cli-rust" role="tabpanel" aria-labelledby="tab-cli-rust" hidden>
+                    <pre><code data-lang="rust" data-from="bench/cli_size/main.rs">use clap::Parser;
+
+/// A CLI: `app --name Ada` prints a greeting.
+#[derive(Parser)]
+#[command(name = &quot;app&quot;)]
+struct Args {
+    /// who to greet
+    #[arg(long, default_value = &quot;Yack&quot;)]
+    name: String,
+}
+
+fn main() {
+    let args = Args::parse();
+    println!(&quot;Hello from {} !&quot;, args.name);
+}</code></pre>
+                    <p class="code-note code-note-dark">
+                        <code>clap</code> with derive: the struct is the spec, the same
+                        shape as <code>args.spec</code>. Ownership is checked like in Yack;
+                        the binary carries <code>clap</code> with it.
+                    </p>
+                </div>
+            </div>
+
+            <div class="sub-head">
+                <h3>What it costs on disk</h3>
+                <p>
+                    The same program built by each toolchain, on Linux x86-64.
+                    <code>bench/cli_size/run.sh</code> reproduces the table and runs every
+                    binary to check it prints the same greeting.
+                </p>
+            </div>
+
+            <div class="table-scroll">
+            <table class="compare">
+                <thead>
+                    <tr>
+                        <th>Build</th>
+                        <th class="size-number">Bytes</th>
+                        <th class="size-number">vs Yack</th>
+                        <th>Needs at run time</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><code>yack build</code></td>
+                        <td class="size-number">101,920 <span class="unit">99.5 KiB</span></td>
+                        <td class="size-number">1.0×</td>
+                        <td>libc</td>
+                    </tr>
+                    <tr>
+                        <td><code>yack build --trim</code></td>
+                        <td class="size-number">96,704 <span class="unit">94.4 KiB</span></td>
+                        <td class="size-number">0.9×</td>
+                        <td>libc</td>
+                    </tr>
+                    <tr>
+                        <td><code>go build</code></td>
+                        <td class="size-number">2,472,316 <span class="unit">2.36 MiB</span></td>
+                        <td class="size-number">24.3×</td>
+                        <td>nothing, static</td>
+                    </tr>
+                    <tr>
+                        <td><code>go build -ldflags="-s -w"</code></td>
+                        <td class="size-number">1,589,408 <span class="unit">1.52 MiB</span></td>
+                        <td class="size-number">15.6×</td>
+                        <td>nothing, static</td>
+                    </tr>
+                    <tr>
+                        <td><code>cargo build --release</code> (<code>clap</code>)</td>
+                        <td class="size-number">1,043,432 <span class="unit">1019.0 KiB</span></td>
+                        <td class="size-number">10.2×</td>
+                        <td>libc, libgcc_s</td>
+                    </tr>
+                    <tr>
+                        <td><code>cargo build --release</code> + <code>strip</code></td>
+                        <td class="size-number">792,696 <span class="unit">774.1 KiB</span></td>
+                        <td class="size-number">7.8×</td>
+                        <td>libc, libgcc_s</td>
+                    </tr>
+                    <tr>
+                        <td>TypeScript script</td>
+                        <td class="size-number">187</td>
+                        <td class="size-number">n/a</td>
+                        <td>Node 26, 68 MiB</td>
+                    </tr>
+                </tbody>
+            </table>
+            </div>
+            <p class="size-note">
+                Every native build is a single file. Yack links the system
+                <code>libc</code>; a Go binary embeds its runtime and libc, and Rust
+                compiles <code>clap</code> into the binary.
+                <code>--trim</code> compiles with <code>-Os</code>, drops unused sections and
+                strips symbols. <code>--release</code> instead compiles with <code>-O3</code> for
+                speed; the two flags cannot be combined. Sizes are <code>wc -c</code> on the
+                produced file, with no post-build stripping beyond the flags shown.
+            </p>
+
+            <p class="section-link">
+                <a class="text-link" href="cli.html">The same tools behind a real <code>ls</code>, <code>cat</code> and <code>wc</code> <span aria-hidden="true">→</span></a>
+            </p>
+        </section>
+
+        <section class="section web" id="web" aria-labelledby="web-title">
+            <div class="section-head">
+                <p class="section-label">07. Web</p>
+                <h2 id="web-title">Alpage, a web framework in Yack</h2>
+                <p>
+                    Alpage is written in Yack. Handlers are ordinary functions, the request is
+                    moved into the handler that owns it, errors are values, and an application
+                    can be tested without opening a socket.
+                </p>
+            </div>
+
+            <div class="memory-grid">
+                <div class="code-card code-card-light">
+                    <div class="code-head">
+                        <span class="file">src/Api.yack</span>
+                        <button class="copy" type="button" data-copy>Copy</button>
+                    </div>
+                    <pre><code data-lang="yack" data-from="examples/alpage_tutorial/src/Api.yack">fun application () : Alpage.t =
+    Alpage.new ()
+    |&gt; Alpage.get ("/", home)
+    |&gt; Alpage.get ("/hello", hello)
+    |&gt; Alpage.get ("/greet", greet)
+    |&gt; Alpage.get ("/square/:n", square)
+    |&gt; Alpage.post ("/sum", sum)
+    |&gt; Alpage.get ("/admin", admin)
+    |&gt; Alpage.with (Alpage.log ())
+    |&gt; Alpage.with (Middleware.before (require_token))
+    |&gt; Alpage.with (Middleware.security_headers ())</code></pre>
+                </div>
+
+                <div class="memory-copy">
+                    <ul class="plain-list">
+                        <li>
+                            <strong>From another language.</strong> The tutorial puts each step
+                            next to the code you would write in Go, TypeScript or Gleam.
+                        </li>
+                        <li>
+                            <strong>One owner per request.</strong> Reading a request twice is a
+                            compile error, so that bug cannot reach run time.
+                        </li>
+                        <li>
+                            <strong>Tests run without a socket.</strong> The same application
+                            value runs on the server and in the test client.
+                        </li>
+                        <li>
+                            <strong>Clean shutdown.</strong> The HTTP server handles
+                            <code>SIGINT</code> and <code>SIGTERM</code>, closes the listener and
+                            every connection, and returns <code>Ok ()</code>. It also closes
+                            slow, idle and non-reading connections, and a hostile-client fuzzer
+                            runs in the test suite.
+                        </li>
+                        <li>
+                            <strong>Work per request.</strong> The HTTP server reads each request
+                            head once, caches the <code>Date</code> header per second and matches
+                            routes over borrowed ranges. On <code>bench/http_json</code>, one
+                            request costs 40,588 instructions and 166 allocations under
+                            callgrind.
+                        </li>
+                    </ul>
+                    <p class="memory-foot">
+                        <a class="text-link" href="alpage.html">Start the Alpage tutorial <span aria-hidden="true">→</span></a>
+                    </p>
+                </div>
+            </div>
+        </section>
+
+        <section class="section" id="ui" aria-labelledby="ui-title">
+            <div class="section-head">
+                <p class="section-label">08. UI</p>
+                <h2 id="ui-title">A layout engine and native GTK, in Yack</h2>
+                <p>
+                    The optional <code>layout</code> package is a declarative cell
+                    engine inspired by Clay, written in Yack: fit/grow/fixed/percent
+                    sizing, padding, gaps, alignment, word wrapping, borders and
+                    hit boxes. The same tree renders in a terminal, an SDL3 window,
+                    a GTK4 canvas, or as native GTK widgets through the
+                    <code>gtk</code> package. On top, <code>ui</code> adds
+                    GPUI-style elements, <code>|&gt;</code> pipelines and click
+                    messages.
+                </p>
+            </div>
+
+            <div class="memory-grid">
+                <div class="code-card code-card-light">
+                    <div class="code-head">
+                        <span class="file">src/View.yack</span>
+                        <button class="copy" type="button" data-copy>Copy</button>
+                    </div>
+                    <pre><code><span class="kw">import</span> ui/Element as E
+<span class="kw">import</span> ui/Components as C
+
+<span class="kw">datatype</span> msg = Increment
+
+<span class="kw">fun</span> <span class="fn">view</span> (clicks : <span class="ty">int</span>) : <span class="ty">msg E.t</span> =
+    E.div ()
+    |&gt; E.flex_col ()
+    |&gt; E.p (<span class="num">1</span>)
+    |&gt; E.gap (<span class="num">1</span>)
+    |&gt; E.child (C.title (Theme.dark (), <span class="str">"Overview"</span>))
+    |&gt; E.child (C.text (Theme.dark (), <span class="str">"clicks "</span> ^ int_to_string (clicks)))
+    |&gt; E.child (C.button (Theme.dark (), <span class="str">"+1"</span>, Increment))</code></pre>
+                </div>
+
+                <div class="memory-copy">
+                    <ul class="plain-list">
+                        <li>
+                            <strong>Pure Yack layout.</strong> Two passes,
+                            <code>preferred</code> then <code>place</code>, in cells.
+                            No floating point and no toolkit in the terminal path.
+                        </li>
+                        <li>
+                            <strong>Four backends.</strong> Terminal, SDL3, GTK4
+                            canvas and native GTK widgets. The first three replay the
+                            same <code>Fill</code>/<code>Ink</code> command list.
+                        </li>
+                        <li>
+                            <strong>GPUI-style elements.</strong> Builders take the
+                            element first, so a view is a <code>|&gt;</code> pipeline;
+                            <code>on_click</code> stores a message and
+                            <code>App.click</code> resolves it from a hit box.
+                        </li>
+                        <li>
+                            <strong>Native GTK widgets.</strong> Box, label, button,
+                            entry, check and list; GTK owns layout, theme, focus, IME
+                            and accessibility. System tray and notifications are
+                            separate D-Bus modules, not there yet.
+                        </li>
+                    </ul>
+                    <p class="memory-foot">
+                        <a class="text-link" href="ui.html">Layout and UI in detail <span aria-hidden="true">→</span></a>
+                    </p>
+                </div>
+            </div>
+        </section>
+
+        <section class="section state" id="status" aria-labelledby="status-title">
+            <div class="state-intro">
+                <p class="section-label">09. Status</p>
+                <h2 id="status-title">Status of the project</h2>
+                <p>
+                    Yack is an experiment, not a production language. The frontend, the
+                    ownership checker, the LLVM backend, the language server and the
+                    formatter are stable. The web stack, heap-free mode and the UI layer
+                    are experimental. Everything is <code>0.2.0</code>, and only Linux
+                    x86-64 is supported as a target.
+                </p>
+                <p>
+                    Out-of-memory allocations abort with a message, thread creation
+                    failures are reported, and the HTTP server shuts down cleanly and
+                    backs off on <code>EMFILE</code>. Missing: stored closures, a stable
+                    standard library API, system tray and desktop notifications, and CI
+                    running the full suites.
+                </p>
+                <a class="text-link" href="https://github.com/AsymetricData/yack-public#état-du-projet">Full status table <span aria-hidden="true">↗</span></a>
+            </div>
+
+            <div class="status-groups" aria-label="Feature status">
+                <div class="status-group">
+                    <h3>Stable</h3>
+                    <p>
+                        Frontend, types and modules · ownership, borrows and explicit
+                        <code>clone</code> · SSA re-check · LLVM and native executables ·
+                        LSP, formatter and packages.
+                    </p>
+                </div>
+                <div class="status-group">
+                    <h3>Experimental</h3>
+                    <p>
+                        Heap-free memory mode · Alpage web framework · HTTP server · system
+                        modules · capturing lambdas · extensions and deriving · layout engine
+                        and UI · SDL3 and GTK4 backends · native GTK widgets.
+                    </p>
+                </div>
+                <div class="status-group">
+                    <h3>Not implemented</h3>
+                    <p>
+                        Stored or returned closures · system tray · desktop notifications.
+                    </p>
+                </div>
+            </div>
+        </section>
+
+        <section class="section start" id="quick-start" aria-labelledby="quick-start-title">
+            <div class="section-head">
+                <p class="section-label">10. Quick start</p>
+                <h2 id="quick-start-title">Build and run a first project</h2>
+                <p>
+                    The compiler needs MLton, and <code>yack build</code> needs clang. Node or
+                    Bun is only used by the tests. Only Linux x86-64 is supported as a target:
+                    <code>yack build</code> refuses any other platform with an explicit error.
+                </p>
+            </div>
+
+            <div class="code-card code-card-wide">
+                <div class="code-head">
+                    <span class="file">terminal</span>
+                    <button class="copy" type="button" data-copy>Copy</button>
+                </div>
+                <pre><code><span class="dim"># build the compiler</span>
+make
+
+<span class="dim"># install it for the current user (~/.local/bin and ~/.local/lib/yack)</span>
+make install
+
+<span class="dim"># a minimal program, or a starting point:</span>
+yack new hello
+yack new skein --template cli   <span class="dim"># hello | cli | web | tui</span>
+<span class="kw">cd</span> skein
+yack run</code></pre>
+            </div>
+
+            <p>
+                <code>make install PREFIX=/usr/local</code> installs elsewhere;
+                <code>make uninstall</code> removes the binary and its libraries. The
+                installed compiler finds <code>lib/yack</code> next to its own
+                <code>bin</code>, without <code>YACK_LIB</code>. The prebuilt
+                <code>yack-linux-x86_64.tar.gz</code> on the
+                <a class="text-link" href="https://github.com/AsymetricData/yack-public/releases">releases page <span aria-hidden="true">↗</span></a>
+                works the same way.
+            </p>
+
+            <div class="docs">
+                <a href="https://github.com/AsymetricData/yack-public#readme">
+                    <strong>README</strong>
+                    <span>Installation, CLI and overview</span>
+                </a>
+                <a href="https://github.com/AsymetricData/yack-public/tree/main/tutorial">
+                    <strong>Language tutorial</strong>
+                    <span>Learn Yack by example</span>
+                </a>
+                <a href="alpage.html">
+                    <strong>Alpage tutorial</strong>
+                    <span>A tested web API, step by step</span>
+                </a>
+                <a href="https://github.com/AsymetricData/yack-public/blob/main/docs/stdlib.md">
+                    <strong>Standard library</strong>
+                    <span>29 modules, from lists and JSON to files, processes, TCP and a TUI</span>
+                </a>
+            </div>
+        </section>
+    </main>
+
+    <footer class="site-footer">
+        <div class="footer-brand">
+            <img src="favicon.svg" alt="" width="26" height="26">
+            <p>Yack: an experimental functional language.<br>No license defined yet.</p>
+        </div>
+        <nav aria-label="Footer links">
+            <a href="ui.html">UI</a>
+            <a href="https://github.com/AsymetricData/yack-public">GitHub</a>
+        </nav>
+    </footer>
+
+    <script src="script.js"></script>
+</body>
+</html>

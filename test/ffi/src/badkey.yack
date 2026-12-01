@@ -1,0 +1,3 @@
+extern fun bad_raw () : int = "ffitest_bad" from "badkey"
+
+fun bad () : int = bad_raw ()

@@ -1,0 +1,112 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+import yack/array
+import yack/map
+import yack/string
+
+type st = {
+    exact : int map,
+    chains : int array,
+    methods : string array,
+    params : int array
+}
+
+fun add (s : st, method : string, path : string) : st =
+    let val previous = map.find_copy (borrow s.exact, &path)
+        val head = case previous of None => -1 | Some value => value - 1
+        val chains = array.push (s.chains, head)
+        val methods = array.push (s.methods, method)
+        val exact = map.set (s.exact, path, array.length (borrow chains))
+    in
+        { exact = exact
+        , chains = chains
+        , methods = methods
+        , params = s.params
+        }
+    end
+
+fun application () : st =
+    let val empty =
+            { exact = map.new ()
+            , chains = array.new ()
+            , methods = array.new ()
+            , params = array.new ()
+            }
+        val app = add (empty, "GET", "/")
+        val app = add (app, "HEAD", "/")
+        val app = add (app, "GET", "/big")
+        val app = add (app, "GET", "/huge")
+        val app = add (app, "POST", "/sum")
+        val app = add (app, "POST", "/echo")
+        val app = add (app, "POST", "/echo-len")
+        val app = add (app, "GET", "/nocontent")
+        val app = add (app, "GET", "/origin")
+    in app
+    end
+
+fun find
+    (exact : borrow (int map)
+    , chains : borrow (int array)
+    , methods : borrow (string array)
+    , method : borrow string
+    ) : int =
+    case map.find_copy (exact, &"/origin") of
+        None => 0
+      | Some headPlusOne =>
+            let fun loop (index : int, acc : int) : int =
+                    if index < 0 then acc
+                    else if string.equals
+                              (array.get_borrow (methods, index), method)
+                    then acc + index
+                    else
+                        loop
+                            ( array.get_int (chains, index)
+                            , acc + string.length
+                                  (array.get_borrow (methods, index))
+                            )
+            in loop (headPlusOne - 1, 0)
+            end
+
+fun dispatch (s : st) : st = s
+
+fun found (s : st) : int =
+    case s of
+        { exact = exact, chains = chains, methods = methods, params = params } =>
+            find (borrow exact, borrow chains, borrow methods, &"GET")
+
+fun main () : unit =
+    let val app = application ()
+        val before = array.capacity (borrow app.chains)
+
+
+        val app =
+            arena
+                val dispatched = dispatch (app)
+            in dispatched
+            end
+        val after = array.capacity (borrow app.chains)
+        val app =
+            arena
+                val dispatched = dispatch (app)
+            in dispatched
+            end
+        val last = found (app)
+    in
+        let val _ = print_int (before)
+            val _ = print_string ("/")
+            val _ = print_int (after)
+            val _ = print_string ("/")
+        in print_int (last)
+        end
+    end

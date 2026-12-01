@@ -1,0 +1,8 @@
+fun f (x : int) : int result = Ok (x)
+
+fun run (x : int) : int result =
+    let val y = let val z = f (x)? in z end
+    in y
+    end
+
+fun main () : unit = ()

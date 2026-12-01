@@ -1,0 +1,19 @@
+
+
+
+
+
+datatype tree = Leaf | Node of tree * tree
+
+fun fib (n : int) : int =
+    if n < 2 then n else fib (n - 1) + fib (n - 2)
+
+fun make (d : int) : tree =
+    if d = 0 then Leaf else Node ((make (d - 1), make (d - 1)))
+
+fun count (t : tree) : int =
+    case t of
+        Leaf => 1
+      | Node (left, right) => 1 + count (left) + count (right)
+
+fun main () = print_int (fib (20) + count (make (10)))

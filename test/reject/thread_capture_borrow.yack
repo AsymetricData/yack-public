@@ -1,0 +1,16 @@
+
+
+import yack/thread
+
+fun send (text : borrow string) : unit =
+    let
+        val t = thread.spawn (u => print_string (string_copy (text)))
+        val _ = thread.join (t)
+    in
+        ()
+    end
+
+fun main () =
+    let val text = string_copy (borrow "borrowed")
+    in send (borrow text)
+    end

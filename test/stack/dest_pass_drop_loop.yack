@@ -1,0 +1,22 @@
+
+
+
+
+
+
+
+
+
+
+
+fun discard (text : string) : int =
+    string_length (borrow text)
+
+fun loop (i : int, total : int) : int =
+    if i >= 100000 then total
+    else
+        let val text = "v:" ^ int_to_string (i)
+            val step = discard (text)
+        in loop (i + 1, total + step) end
+
+fun main () = print_int (loop (0, 0))

@@ -1,0 +1,6 @@
+[package]
+name = "ext_uses_ext"
+version = "0.1.0"
+
+[extensions]
+bad = "bad.yack"

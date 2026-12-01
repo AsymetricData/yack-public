@@ -1,0 +1,8 @@
+
+
+fun ret (f : !(unit -> int)) : !(unit -> int) = f
+
+fun main () =
+    let val g = ret (x => 7)
+    in print_int (g (()))
+    end

@@ -1,0 +1,175 @@
+import alpage/Alpage
+import alpage/Reply
+import alpage/Request
+import alpage/Response
+import http_server/Server as Http
+import net/Http as NetHttp
+import yack/channel
+import yack/pool
+
+(* Per-loop state: the application (Affine, one per loop) and the raw sender
+   handle of the pool, shared by every loop. *)
+type state : Affine = { app : Alpage.t, sender : int64 }
+
+(* Unpack an owned state: a parameter annotated `!state` cannot be
+   matched as a record, but an owned parameter can. *)
+fun parts (value : state) : Alpage.t * int64 =
+    case value of
+        { app = app, sender = sender } => (app, sender)
+
+fun to_http (response : Response.t) : Http.response =
+    case response of
+        { status = status, headers = headers, body = body, session = _ } =>
+            { status = status, headers = headers, body = body }
+
+fun error_response (status : int, message : string) : Http.response =
+    { status = status
+    , headers = [("Content-Type", "text/plain; charset=utf-8")]
+    , body = message
+    }
+
+fun done (value : Http.response, state : state) : state Http.outcome =
+    Http.Done ((value, state))
+
+fun pending
+    (state : state, fd : int, channel_handle : int64)
+    : state Http.outcome =
+    Http.Pending ((state, { fd = fd, channel = channel_handle }))
+
+(* Run the handler closure in a worker, then post the response to the slot's
+   pollable channel. The worker owns the sender and closes it: if the slot
+   timed out in the meantime, `send` returns the response and closing it
+   releases the value. *)
+fun run_task
+    ( tx : Http.response channel.sender
+    , task : !(unit -> Response.t)
+    , unit_value : unit
+    ) : unit =
+    val response = to_http (task (unit_value))
+    val _ = channel.send (&tx, response)
+    val _ = channel.close_sender (tx)
+    in
+        ()
+    end
+
+(* Park the slot on a fresh pollable channel and hand the task to the pool.
+   The receiver handle is owned by the server until the slot closes. *)
+fun deferred
+    (task : !(unit -> Response.t), state : state)
+    : state Http.outcome =
+    val (app, sender) = parts (state)
+    in
+        case channel.create_pollable (1) of
+            Error (message) =>
+                (* The task is callable-once (`!`): it must still run, but
+                   submitting it to a worker keeps the epoll loop free. Its
+                   result is dropped because the client already got 503. *)
+                val job =
+                    pool.Task (u => val _ = task (u) in () end)
+                val _ = pool.submit_to (sender, job)
+                in
+                    done
+                        (error_response
+                             (503, "service unavailable: " ^ message),
+                         { app = app, sender = sender })
+                end
+          | Ok (tx, rx, wake) =>
+                case rx of
+                    channel.Receiver handle =>
+                        val job =
+                            pool.Task (u => run_task (tx, task, u))
+                        val _ = pool.submit_to (sender, job)
+                        in
+                            pending
+                                ({ app = app, sender = sender }, wake, handle)
+                        end
+    end
+
+fun dispatch
+    ( text : !string
+    , state : !state
+    , date : &string
+    , index : &NetHttp.head_index
+    ) : state Http.outcome =
+    val (app, sender) = parts (state)
+    val request = Request.parse_indexed (text, index)
+    in
+        case Alpage.dispatch (app, request) of
+            (reply, app) =>
+                val next = { app = app, sender = sender }
+                in
+                    case reply of
+                        Reply.Defer task => deferred (task, next)
+                      | immediate =>
+                            done
+                                (to_http (Reply.to_response (immediate)),
+                                 next)
+                end
+    end
+
+(* The server asks the channel for the response. The raw builtins avoid
+   building a Linear receiver on the "nothing yet" path. *)
+fun receive_reply (handle : int64) : Http.response Http.received =
+    val node = sys.chan_try_recv_node (handle)
+    in
+        if node = int_to_int64 (1) then Http.Waiting
+        else if node = int_to_int64 (0) then Http.Gone
+        else
+            val value : Http.response = sys.chan_take (node)
+            in Http.Got (value) end
+    end
+
+fun close_reply (handle : int64) : unit =
+    val receiver : Http.response channel.receiver =
+        channel.Receiver handle
+    in
+        channel.close_receiver (receiver)
+    end
+
+fun serve_instance
+    ( app : Alpage.t
+    , settings : Alpage.loop_settings
+    , unit_value : unit
+    ) : unit result =
+    val dispatcher : state Http.async_dispatcher =
+        { run = dispatch
+        , receive = receive_reply
+        , close_reply = close_reply
+        }
+    val state = { app = app, sender = settings.sender }
+    in
+        case Http.server_listen_async
+                 (settings.port, settings.shared, settings.limits,
+                  dispatcher, state) of
+            Error (message) => Error (message)
+          | Ok (value) => Http.serve (value)
+    end
+
+(* Start `settings.workers` epoll loops and a pool of `pool_size` workers.
+   A fresh application is built per loop (`Alpage.t` is Affine); they all
+   share the pool's sender handle, which stays Linear in this function and
+   is closed after the loops are joined.
+   - `pool_size` : 1..1024 (out-of-range values are rejected by `pool.create`).
+   - stop signals are installed once by `Alpage.prepare_loops`; the first loop
+     error is returned after the pool is stopped and joined. *)
+fun run_with
+    ( make : () -> Alpage.t
+    , settings : Alpage.config
+    , pool_size : int
+    ) : unit result =
+    case pool.create (pool_size) of
+        Error (message) => Error (message)
+      | Ok (workers_pool) =>
+            val sender = pool.sender_handle (&workers_pool)
+            val (loops, loop) =
+                Alpage.prepare_loops (settings, sender)
+            val workers =
+                Alpage.spawn_loops
+                    (make, serve_instance, loop, loops, [])
+            val first = Alpage.join_instances (workers, None)
+            val _ = pool.shutdown (workers_pool)
+            in
+                case first of
+                    None => Ok (())
+                  | Some (message) => Error (message)
+            end

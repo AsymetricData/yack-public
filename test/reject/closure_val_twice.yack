@@ -1,0 +1,10 @@
+
+fun main () =
+    let
+        val name = string_copy (borrow "job")
+        val g : !(unit -> unit) = u => print_string (name)
+        val a = g (())
+        val b = g (())
+    in
+        b
+    end

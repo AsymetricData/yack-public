@@ -1,0 +1,5 @@
+fun main () =
+    val x = 40
+    val y = val x = 2 in x end
+    in print_int (x + y)
+    end

@@ -1,0 +1,3 @@
+datatype shape = Circle of int | Empty
+
+[@@deriving json]

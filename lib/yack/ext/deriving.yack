@@ -1,0 +1,1029 @@
+import yack/ext
+import yack/json
+import yack/list
+import yack/string
+
+fun commaCode () : int = 44
+fun starCode () : int = 42
+fun openParenCode () : int = 40
+fun closeParenCode () : int = 41
+
+type fieldDecl = { name : string, ty : string }
+type ctorDecl = { name : string, arg : string option }
+
+datatype declInfo =
+    RecordDecl of { name : string, params : string list, fields : fieldDecl list }
+  | DataDecl of { name : string, params : string list, constructors : ctorDecl list }
+
+fun decode_string (value : json.value) : string result = json.as_string (value)
+
+fun decode_field (value : json.value) : fieldDecl result =
+    val fields = json.as_object (value)?
+    guard Ok (name, rest1) <- json.take_string (fields, &"name")
+        else Error ("deriving.decode_field: invalid `name`")
+    guard Ok (ty, rest2) <- json.take_string (rest1, &"type")
+        else Error ("deriving.decode_field: invalid `type`")
+    val ignored = json.discard_fields (rest2)
+    in
+        Ok ({ name = name, ty = ty })
+    end
+
+fun decode_ctor (value : json.value) : ctorDecl result =
+    val fields = json.as_object (value)?
+    guard Ok (name, rest1) <- json.take_string (fields, &"name")
+        else Error ("deriving.decode_ctor: invalid `name`")
+    guard Ok (arg, rest2) <- json.take_option (rest1, &"arg", json.as_string)
+        else Error ("deriving.decode_ctor: invalid `arg`")
+    val ignored = json.discard_fields (rest2)
+    in
+        Ok ({ name = name, arg = arg })
+    end
+
+fun decode_decl (text : &string) : declInfo result =
+    val value = json.parse (text)?
+    val fields = json.as_object (value)?
+    guard Ok (kind, rest1) <- json.take_string (fields, &"kind")
+        else Error ("deriving.decode_decl: invalid `kind`")
+    guard Ok (name, rest2) <- json.take_string (rest1, &"name")
+        else Error ("deriving.decode_decl: invalid `name`")
+    guard Ok (params, rest3) <- json.take_list (rest2, &"params", decode_string)
+        else Error ("deriving.decode_decl: invalid `params`")
+    in
+        if string.equals (&kind, &"record") then
+            let
+                guard Ok (fieldValues, rest4) <-
+                    json.take_list (rest3, &"fields", decode_field)
+                    else Error ("deriving.decode_decl: invalid `fields`")
+                val ignored = json.discard_fields (rest4)
+            in
+                Ok (RecordDecl ({ name = name, params = params, fields = fieldValues }))
+            end
+        else if string.equals (&kind, &"datatype") then
+            let
+                guard Ok (constructors, rest4) <-
+                    json.take_list (rest3, &"constructors", decode_ctor)
+                    else Error ("deriving.decode_decl: invalid `constructors`")
+                val ignored = json.discard_fields (rest4)
+            in
+                Ok (DataDecl ({ name = name, params = params, constructors = constructors }))
+            end
+        else
+            Error ("deriving.decode_decl: unsupported declaration `kind`")
+    end
+
+fun parse_names (payload : &string) : string list result =
+    let
+        fun trim_all (values : &string list, acc : string list) : string list =
+            case values of
+                [] => list.reverse (acc)
+              | value :: rest => trim_all (rest, string.trim (value) :: acc)
+        val parts = string.split (payload, commaCode ())
+    in
+        Ok (trim_all (&parts, []))
+    end
+
+fun either (left : bool, right : bool) : bool = if left then true else right
+
+fun negate (value : bool) : bool = if value then false else true
+
+fun is_one_of (text : &string, names : string list) : bool =
+    case names of
+        [] => false
+      | name :: rest => either (string.equals (text, &name), is_one_of (text, rest))
+
+fun is_integer (text : &string) : bool =
+    is_one_of (text, ["int", "int1", "int2", "int4", "int8", "int16", "int32", "int64"])
+
+fun is_scalar (text : &string) : bool =
+    if is_integer (text) then true
+    else either (string.equals (text, &"float"), string.equals (text, &"bool"))
+
+fun split_tuple (text : &string) : string list =
+    val size = string.length (text)
+    fun part (startIndex, stopIndex) =
+        val slice = string.slice (text, startIndex, stopIndex)
+        in string.trim (&slice) end
+    fun scan (index : int, depth : int, start : int, acc : string list) : string list =
+        if index >= size then
+            list.reverse (part (start, size) :: acc)
+        else
+            val code = string.char_at_unchecked (text, index)
+            in
+                if code = openParenCode () then scan (index + 1, depth + 1, start, acc)
+                else if code = closeParenCode () then scan (index + 1, depth - 1, start, acc)
+                else if code = starCode () then
+                    if depth = 0 then
+                        scan (index + 1, depth, index + 1,
+                              part (start, index) :: acc)
+                    else scan (index + 1, depth, start, acc)
+                else scan (index + 1, depth, start, acc)
+            end
+    in
+        scan (0, 0, 0, [])
+    end
+
+fun hand_error (where : &string, ty : &string) : string =
+    val place = string.copy (where)
+    val typeText = string.copy (ty)
+    in
+        "deriving.expand: ${place} has type `${typeText}`: write the function by hand"
+    end
+
+(* Retire les parenthèses externes : le printer de types écrit
+   `(int list) list` pour `int list list`. *)
+fun strip_parens (text : &string) : string =
+    if string.starts_with (text, &"(") && string.ends_with (text, &")") then
+        val size = string.length (text)
+        val inner = string.slice (text, 1, size - 1)
+        in
+            string.trim (&inner)
+        end
+    else string.copy (text)
+
+(* Découpe un suffixe de type postfixé : `int list`, `user option`. *)
+fun strip_type_suffix (text : &string, suffix : &string) : string option =
+    if string.ends_with (text, suffix) then
+        val size = string.length (text)
+        val keep = size - string.length (suffix)
+        val raw = string.slice (text, 0, keep)
+        val head = string.trim (&raw)
+        in
+            Some (strip_parens (&head))
+        end
+    else None
+
+fun is_name_start (code : int) : bool =
+    (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code = 95
+
+fun is_type_identifier (text : &string) : bool =
+    val size = string.length (text)
+    fun loop (index : int) : bool =
+        if index >= size then true
+        else
+            val code = string.char_at_unchecked (text, index)
+            val ok =
+                if index = 0 then is_name_start (code)
+                else if is_name_start (code) then true
+                else code >= 48 && code <= 57
+            in
+                if ok then loop (index + 1) else false
+            end
+    in
+        if size = 0 then false else loop (0)
+    end
+
+fun is_json_scalar (ty : &string) : bool =
+    is_one_of (ty, ["int", "bool", "string"])
+
+(* Types acceptés par `[@@deriving json]` : scalaires, types nommés, et au
+   plus un niveau de `list`/`option`. Deux conteneurs imbriqués exigeraient
+   une fonction auxiliaire (les fermetures Yack ne capturent pas). *)
+fun check_json_type_in
+    (where : &string, original : &string, ty : &string, nested : bool)
+    : unit result =
+    val core = strip_parens (ty) in
+    case strip_type_suffix (&core, &" list") of
+        Some inner =>
+            if nested then Error (hand_error (where, original))
+            else check_json_type_in (where, original, &inner, true)
+      | None =>
+            (case strip_type_suffix (&core, &" option") of
+                 Some inner =>
+                     if nested then Error (hand_error (where, original))
+                     else check_json_type_in (where, original, &inner, true)
+               | None =>
+                     if is_json_scalar (&core) then Ok (())
+                     else if is_scalar (&core) then
+                         Error (hand_error (where, original))
+                     else if is_type_identifier (&core) then Ok (())
+                     else Error (hand_error (where, original)))
+    end
+
+fun check_json_type (where : &string, ty : &string) : unit result =
+    check_json_type_in (where, ty, ty, false)
+
+fun check_simple_type (where : &string, ty : &string, supportJson : bool) : unit result =
+    if supportJson then check_json_type (where, ty)
+    else if either (is_scalar (ty), string.equals (ty, &"string")) then Ok (())
+    else if string.contains (ty, &" ") then Error (hand_error (where, ty))
+    else Ok (())
+
+fun check_type (where : &string, ty : &string, supportJson : bool) : unit result =
+    case split_tuple (ty) of
+        [_] => check_simple_type (where, ty, supportJson)
+      | _ =>
+            if supportJson then Error (hand_error (where, ty))
+            else
+                let
+                    fun loop (values, index) : unit result =
+                        case values of
+                            [] => Ok (())
+                          | part :: rest =>
+                                val label = "${string.copy (where)} component ${index}"
+                                in
+                                    case check_simple_type (&label, &part, false) of
+                                        Error message => Error (message)
+                                      | Ok unit => loop (rest, index + 1)
+                                end
+                in
+                    loop (split_tuple (ty), 1)
+                end
+
+fun check_no_params (name : &string, params : &(string list)) : unit result =
+    if list.is_empty (params) then Ok (())
+    else Error ("deriving.expand: ${string.copy (name)} has type parameters: write the function by hand")
+
+fun check_decl_types (info : declInfo, supportJson : bool) : unit result =
+    case info of
+        DataDecl ({ name = name, params = params, constructors = constructors }) =>
+            (case check_no_params (&name, &params) of
+                Error message => Error (message)
+              | Ok unit =>
+                    let
+                        fun loop (values) =
+                            case values of
+                                [] => Ok (())
+                              | ctor :: rest =>
+                                    (case ctor of
+                                        { name = ctorName, arg = maybeArg } =>
+                                            (case maybeArg of
+                                                None => loop (rest)
+                                              | Some ty =>
+                                                    val where = "constructor `${ctorName}` argument"
+                                                    in
+                                                        case check_type (&where, &ty, supportJson) of
+                                                            Error message => Error (message)
+                                                          | Ok unit => loop (rest)
+                                                    end))
+                    in
+                        loop (constructors)
+                    end)
+      | RecordDecl ({ name = name, params = params, fields = fields }) =>
+            (case check_no_params (&name, &params) of
+                Error message => Error (message)
+              | Ok unit =>
+                    let
+                        fun loop (values) =
+                            case values of
+                                [] => Ok (())
+                              | field :: rest =>
+                                    (case field of
+                                        { name = fieldName, ty = ty } =>
+                                            val where = "field `${fieldName}`"
+                                            in
+                                                case check_type (&where, &ty, supportJson) of
+                                                    Error message => Error (message)
+                                                  | Ok unit => loop (rest)
+                                            end)
+                    in
+                        loop (fields)
+                    end)
+
+fun check_names (isData : bool, typeName : string, names : string list) : unit result =
+    case names of
+        [] => Ok (())
+      | name :: rest =>
+            if either (string.equals (&name, &"eq"), string.equals (&name, &"show")) then
+                check_names (isData, typeName, rest)
+            else if string.equals (&name, &"json") then
+                if isData then
+                    Error ("deriving.expand: json is not supported for datatype ${typeName}: write the function by hand")
+                else check_names (isData, typeName, rest)
+            else
+                Error ("unknown derivation `${name}`")
+
+fun check_json_types (needed : bool, info : declInfo) : unit result =
+    if needed then check_decl_types (info, true) else Ok (())
+
+fun join_lines (lines : string list) : string = string.join (lines, "\n")
+
+fun conjoin (conditions : string list) : string =
+    case conditions of
+        [] => "true"
+      | first :: rest => string.join (first :: rest, " && ")
+
+(* Generated source must already be canonical for `yack fmt --check`: a case
+   branch whose body does not fit in 88 columns puts that body on its own line,
+   indented four columns past the pattern. *)
+fun eqBranch (prefix : &string, pattern : &string, body : &string) : string =
+    (* Interpolation borrows its variables, so a borrowed parameter would
+       become `&&string`; copy the three pieces first. *)
+    val prefixText = string.copy (prefix)
+    val patternText = string.copy (pattern)
+    val bodyText = string.copy (body)
+    val single = "${prefixText}${patternText} => ${bodyText}"
+    in
+        if string.length (&single) <= 88 then single
+        else "${prefixText}${patternText} =>\n${prefixText}    ${bodyText}"
+    end
+
+fun eq_conditions (typeName : &string, borrowCustom : bool,
+                   ty : string, left : string, right : string) : string list result =
+    let
+        fun loop (values, index, acc) : string list result =
+            case values of
+                [] => Ok (acc)
+              | part :: rest =>
+                    val found = eq_conditions (
+                        typeName, borrowCustom, part,
+                        "${left}${index}", "${right}${index}")?
+                    in
+                        loop (rest, index + 1, list.append (acc, found))
+                    end
+    in
+        case split_tuple (&ty) of
+            [_] =>
+                if string.equals (&ty, &"string") then
+                    Ok (["${left} = ${right}"])
+                else if string.equals (&ty, &"float") then
+                    Ok (["${string.copy (typeName)}_float_eq (${left}, ${right})"])
+                else if is_scalar (&ty) then
+                    Ok (["${left} = ${right}"])
+                else if borrowCustom then
+                    Ok (["${ty}_eq (&${left}, &${right})"])
+                else
+                    Ok (["${ty}_eq (${left}, ${right})"])
+          | _ => loop (split_tuple (&ty), 0, [])
+    end
+
+fun numbers (count : int, prefix : string) : string list =
+    let
+        fun loop (index, acc) =
+            if index >= count then list.reverse (acc)
+            else loop (index + 1, "${prefix}${index}" :: acc)
+    in
+        loop (0, [])
+    end
+
+fun value_pattern (arg : &string, prefix : string) : string =
+    val parts = split_tuple (arg)
+    val count = list.length (&parts)
+    val joined = string.join (numbers (count, string.copy (&prefix)), ", ")
+    val renderedPrefix = string.copy (&prefix)
+    in
+        if count = 1 then "${renderedPrefix}0" else "(${joined})"
+    end
+
+fun eq_arg_conditions (typeName : &string, arg : &string,
+                       left : string, right : string) : string list result =
+    let
+        fun loop (values, index, acc) : string list result =
+            case values of
+                [] => Ok (acc)
+              | part :: rest =>
+                    val found = eq_conditions (
+                    typeName, false, part,
+                    "${left}${index}", "${right}${index}")?
+                    in loop (rest, index + 1, list.append (acc, found)) end
+    in
+        loop (split_tuple (arg), 0, [])
+    end
+
+fun float_helper (typeName : &string) : string list =
+    [
+        "fun ${string.copy (typeName)}_float_eq (a : float, b : float) : bool =",
+        "    let val left = float_to_string (a)",
+        "        val right = float_to_string (b)",
+        "    in",
+        "        string.equals (&left, &right)",
+        "    end"
+    ]
+
+fun eq_data (hasFloat : bool, info : declInfo) : string result =
+    case info of
+        DataDecl ({ name = typeName, params = _, constructors = constructors }) =>
+            let
+                fun branch (typeName : &string, ctor, prefix) : string result =
+                    case ctor of
+                        { name = ctorName, arg = maybeArg } =>
+                            case maybeArg of
+                                None => Ok ("${string.copy (prefix)}(${ctorName}, ${ctorName}) => true")
+                              | Some arg =>
+                                    val conds = eq_arg_conditions (typeName, &arg, "x", "y")?
+                                    val left = value_pattern (&arg, "x")
+                                    val right = value_pattern (&arg, "y")
+                                    val leftCtor = string.copy (&ctorName)
+                                    val rightCtor = string.copy (&ctorName)
+                                    val pattern = "(${leftCtor} ${left}, ${rightCtor} ${right})"
+                                    val condition = conjoin (conds)
+                                    in
+                                        Ok (eqBranch (prefix, &pattern, &condition))
+                                    end
+                fun branches (typeName : &string, values, index, acc) : string list result =
+                    case values of
+                        [] => Ok (list.reverse (acc))
+                      | ctor :: rest =>
+                            val prefix = if index = 0 then "        " else "      | "
+                            val text = branch (typeName, ctor, &prefix)?
+                            in
+                                branches (typeName, rest, index + 1, text :: acc)
+                            end
+                val helperName = string.copy (&typeName)
+                val headerLeft = string.copy (&typeName)
+                val headerRight = string.copy (&typeName)
+                val headerStart = string.copy (&typeName)
+                val lines = branches (&typeName, constructors, 0, [])?
+                val helpers =
+                    if hasFloat then list.append (float_helper (&helperName), [""])
+                    else []
+            in
+                Ok (join_lines (
+                    list.append (
+                        list.append (
+                            helpers,
+                            "fun ${headerStart}_eq (a : &${headerLeft}, b : &${headerRight}) : bool =" ::
+                            "    case (a, b) of" :: lines),
+                        ["      | _ => false"]
+                    )
+                ))
+            end
+      | _ => Error ("deriving.expand: eq_decl expects a datatype")
+
+fun eq_record_parts (typeName : &string, fields : fieldDecl list, index : int,
+                     leftAcc : string list, rightAcc : string list,
+                     condAcc : string list) : (string * string * string list) result =
+    case fields of
+        [] =>
+            Ok ((
+                "{ ${string.join (list.reverse (leftAcc), ", ")} }",
+                "{ ${string.join (list.reverse (rightAcc), ", ")} }",
+                condAcc
+            ))
+      | field :: rest =>
+            (case field of
+                { name = fieldName, ty = ty } =>
+                    val leftName = "x${index}"
+                    val rightName = "y${index}"
+                    val found = eq_conditions (
+                        typeName, true, string.copy (&ty),
+                        string.copy (&leftName), string.copy (&rightName))?
+                    in
+                        eq_record_parts (
+                            typeName, rest, index + 1,
+                            "${fieldName} = ${leftName}" :: leftAcc,
+                            "${fieldName} = ${rightName}" :: rightAcc,
+                            list.append (condAcc, found)
+                        )
+                    end)
+
+fun eq_record (hasFloat : bool, info : declInfo) : string result =
+    case info of
+        RecordDecl ({ name = typeName, params = _, fields = fields }) =>
+            val helperName = string.copy (&typeName)
+            val headerLeft = string.copy (&typeName)
+            val headerRight = string.copy (&typeName)
+            val headerStart = string.copy (&typeName)
+            val (left, right, conditions) = eq_record_parts (
+                &typeName, fields, 0, [], [], [])?
+            val conditionText = conjoin (conditions)
+            val helpers =
+                if hasFloat then list.append (float_helper (&helperName), [""])
+                else []
+            (* Mirror the formatter's 88-column rule: keep the arm on
+               one line when it fits, then move the condition to its own
+               line, then split an overlong tuple pattern. *)
+            val patternLength = 5 + string_length (&left) + string_length (&right)
+            val patternLine = 8 + patternLength + 5
+            val conditionCopy = string.copy (&conditionText)
+            val leftCopy = string.copy (&left)
+            val rightCopy = string.copy (&right)
+            val bodyLines = ["            ${string.copy (&conditionCopy)}"]
+            val tailLines =
+                if patternLine + string_length (&conditionText) <= 88 then
+                    ["        (${string.copy (&leftCopy)}, ${string.copy (&rightCopy)}) => ${string.copy (&conditionCopy)}"]
+                else if patternLine <= 88 then
+                    list.append (
+                        ["        (${string.copy (&leftCopy)}, ${string.copy (&rightCopy)}) =>"],
+                        bodyLines
+                    )
+                else
+                    list.append (
+                        [ "        ("
+                        , "            ${string.copy (&leftCopy)},"
+                        , "            ${string.copy (&rightCopy)}"
+                        , "        ) =>"
+                        ],
+                        bodyLines
+                    )
+            in
+                Ok (join_lines (
+                    list.append (
+                        helpers,
+                        "fun ${headerStart}_eq (a : &${headerLeft}, b : &${headerRight}) : bool =" ::
+                        "    case (a, b) of" :: tailLines
+                    )
+                ))
+            end
+      | _ => Error ("deriving.expand: eq_record expects a record")
+
+fun is_data (info : &declInfo) : bool =
+    case info of
+        DataDecl _ => true
+      | RecordDecl _ => false
+
+fun eq_decl (hasFloat : bool, info : declInfo) : string result =
+    if is_data (&info) then eq_data (hasFloat, info) else eq_record (hasFloat, info)
+
+fun show_value (borrowCustom : bool, ty : string, name : string, index : int)
+    : (string * string list) result =
+    if is_integer (&ty) then Ok ((name, []))
+    else if string.equals (&ty, &"float") then Ok ((name, []))
+    else if string.equals (&ty, &"string") then
+        val local = "text${index}"
+        val render = string.copy (&local)
+        val line = "val ${local} = string.quote (${name})"
+        in
+            Ok ((render, [line]))
+        end
+    else if string.equals (&ty, &"bool") then
+        val local = "text${index}"
+        val render = string.copy (&local)
+        val line = "val ${local} = if ${name} then \"true\" else \"false\""
+        in
+            Ok ((render, [line]))
+        end
+    else if borrowCustom then
+        Ok (("${ty}_to_string (&${name})", []))
+    else
+        Ok (("${ty}_to_string (${name})", []))
+
+fun show_body (pieces : &(string * string list) list, literal : string, indent : string) : string =
+    let
+        fun copy_lines (values : &string list, acc : string list) : string list =
+            case values of
+                [] => list.reverse (acc)
+              | line :: rest => copy_lines (rest, string.copy (line) :: acc)
+        fun preludes (values : &(string * string list) list, acc : string list) : string list =
+            case values of
+                [] => acc
+              | (_, lines) :: rest => preludes (rest, list.append (acc, copy_lines (lines, [])))
+        val bindings = preludes (pieces, [])
+        fun append_lines (values, ind, acc) =
+            case values of
+                [] => acc
+              | binding :: rest =>
+                    val indCopy = string.copy (&ind)
+                    in
+                        append_lines (
+                            rest, ind,
+                            acc ^ "${indCopy}    ${binding}\n"
+                        )
+                    end
+    in
+        case bindings of
+            [] => "${indent}\"${literal}\""
+          | first :: rest =>
+                val headIndent = string.copy (&indent)
+                val inIndent = string.copy (&indent)
+                val bodyIndent = string.copy (&indent)
+                val endIndent = string.copy (&indent)
+                in
+                    "${headIndent}let ${first}\n" ^
+                    append_lines (rest, string.copy (&bodyIndent), "") ^
+                    "${inIndent}in\n${bodyIndent}    \"${literal}\"\n${endIndent}end"
+                end
+    end
+
+fun render_piece (text : &string) : string = "\${" ^ string.copy (text) ^ "}"
+
+fun interpolate (pieces : &(string * string list) list, separator : string) : string =
+    let
+        fun collect (values : &(string * string list) list, acc : string list) : string list =
+            case values of
+                [] => list.reverse (acc)
+              | piece :: rest =>
+                    (case piece of
+                        (text, _) => collect (rest, render_piece (text) :: acc))
+    in
+        string.join (collect (pieces, []), separator)
+    end
+
+fun show_parts (values : string list, names : string list, index : int,
+                acc : (string * string list) list) : (string * string list) list result =
+    case (values, names) of
+        ([], []) => Ok (list.reverse (acc))
+      | (ty :: rest, name :: others) =>
+            val piece = show_value (false, ty, name, index)?
+            in show_parts (rest, others, index + 1, piece :: acc) end
+      | _ => Ok (list.reverse (acc))
+
+fun show_data (info : declInfo) : string result =
+    case info of
+        DataDecl ({ name = typeName, params = _, constructors = constructors }) =>
+            let
+                fun branch (ctor, prefix) : string result =
+                    case ctor of
+                        { name = ctorName, arg = maybeArg } =>
+                            case maybeArg of
+                                None =>
+                                    val patternName = string.copy (&ctorName)
+                                    val literalName = string.copy (&ctorName)
+                                    in
+                                        Ok ("${prefix}${patternName} => \"${literalName}\"")
+                                    end
+                              | Some arg =>
+                                    val argParts = split_tuple (&arg)
+                                    val count = list.length (&argParts)
+                                    val names = numbers (count, "x")
+                                    val pieces = show_parts (split_tuple (&arg), names, 0, [])?
+                                    val inside = interpolate (&pieces, ", ")
+                                    val literalName = string.copy (&ctorName)
+                                    val headName = string.copy (&ctorName)
+                                    val literal =
+                                        if count = 1 then
+                                            "${string.copy (&literalName)} ${inside}"
+                                        else "${string.copy (&literalName)} (${inside})"
+                                    val body = show_body (&pieces, literal, "            ")
+                                    val pattern = value_pattern (&arg, "x")
+                                    val separator =
+                                        if string.contains (&body, &"let ") then "\n" else " "
+                                    val renderedBody =
+                                        if string.equals (&separator, &" ") then
+                                            string.trim (&body)
+                                        else body
+                                    in
+                                        Ok ("${prefix}${headName} ${pattern} =>${separator}${renderedBody}")
+                                    end
+                fun branches (values, index, acc) : string list result =
+                    case values of
+                        [] => Ok (list.reverse (acc))
+                      | ctor :: rest =>
+                            val prefix = if index = 0 then "        " else "      | "
+                            val text = branch (ctor, prefix)?
+                            in
+                                branches (rest, index + 1, text :: acc)
+                            end
+                val branchLines = branches (constructors, 0, [])?
+            in
+                Ok (join_lines (
+                    "fun ${typeName}_to_string (value : &${typeName}) : string =" ::
+                    "    case value of" :: branchLines
+                ))
+            end
+      | _ => Error ("deriving.expand: show_data expects a datatype")
+
+fun show_record_parts (fields : fieldDecl list, index : int, localIndex : int,
+                       patternAcc : string list, literalAcc : string list,
+                       piecesAcc : (string * string list) list)
+    : (string * string * (string * string list) list) result =
+    case fields of
+        [] =>
+            Ok ((
+                "{ ${string.join (list.reverse (patternAcc), ", ")} }",
+                "{ ${string.join (list.reverse (literalAcc), ", ")} }",
+                list.reverse (piecesAcc)
+            ))
+      | field :: rest =>
+            (case field of
+                { name = fieldName, ty = ty } =>
+                    val name = "x${index}"
+                    val piece = show_value (
+                        true, string.copy (&ty), string.copy (&name), localIndex)?
+                    in
+                        case piece of
+                            (render, prelude) =>
+                                (* string.quote rend déjà les guillemets :
+                                   pas d'échappement autour de l'interpolation. *)
+                                val literalPiece =
+                                    "${fieldName} = \${" ^ string.copy (&render) ^ "}"
+                                in
+                                    show_record_parts (
+                                        rest, index + 1,
+                                        if either (
+                                            string.equals (&ty, &"string"),
+                                            string.equals (&ty, &"bool")
+                                        ) then localIndex + 1 else localIndex,
+                                        "${fieldName} = ${name}" :: patternAcc,
+                                        literalPiece :: literalAcc,
+                                        (render, prelude) :: piecesAcc
+                                    )
+                                end
+                    end)
+
+fun show_record (info : declInfo) : string result =
+    case info of
+        RecordDecl ({ name = typeName, params = _, fields = fields }) =>
+            val (pattern, literal, pieces) = show_record_parts (
+                fields, 0, 0, [], [], [])?
+            val body = show_body (&pieces, literal, "            ")
+            val patternCopy = string.copy (&pattern)
+            val tail =
+                if string.contains (&body, &"let ") then
+                    ["        ${string.copy (&patternCopy)} =>", body]
+                else ["        ${string.copy (&patternCopy)} => ${string.trim (&body)}"]
+            in
+                Ok (join_lines (
+                    list.append ([
+                        "fun ${typeName}_to_string (value : &${typeName}) : string =",
+                        "    case value of"
+                    ], tail)))
+            end
+      | _ => Error ("deriving.expand: show_record expects a record")
+
+fun show_decl (info : declInfo) : string result =
+    if is_data (&info) then show_data (info) else show_record (info)
+
+(* Nom de la fonction unaire d'encodage d'un scalaire ou d'un type nommé.
+   Les conteneurs sont gérés par `json_encoder` autour de cet appel. *)
+fun json_encoder_fn (ty : &string) : string result =
+    val core = strip_parens (ty) in
+    if string.equals (&core, &"int") then Ok ("json.int")
+    else if string.equals (&core, &"bool") then Ok ("json.bool")
+    else if string.equals (&core, &"string") then Ok ("json.string")
+    else Ok ("${core}_to_json")
+    end
+
+fun json_encoder (expr : &string, ty : &string) : string result =
+    val text = string.copy (expr)
+    val core = strip_parens (ty)
+    in
+        case strip_type_suffix (&core, &" list") of
+            Some inner =>
+                val element = json_encoder_fn (&inner)?
+                in Ok ("json.list (${text}, ${element})") end
+          | None =>
+                (case strip_type_suffix (&core, &" option") of
+                     Some inner =>
+                         val element = json_encoder_fn (&inner)?
+                         in Ok ("json.nullable (${text}, ${element})") end
+                   | None =>
+                         if string.equals (&core, &"int") then
+                             Ok ("json.int (${text})")
+                         else if string.equals (&core, &"bool") then
+                             Ok ("json.bool (${text})")
+                         else if string.equals (&core, &"string") then
+                             Ok ("json.string (${text})")
+                         else
+                             Ok ("${core}_to_json (${text})"))
+    end
+
+(* Nom du décodeur unaire d'un scalaire ou d'un type nommé. *)
+fun json_decode_fn (ty : &string) : string result =
+    val core = strip_parens (ty) in
+    if string.equals (&core, &"int") then Ok ("json.as_int")
+    else if string.equals (&core, &"bool") then Ok ("json.as_bool")
+    else if string.equals (&core, &"string") then Ok ("json.as_string")
+    else Ok ("${core}_from_json")
+    end
+
+fun json_take_parts (restName : &string, fieldName : &string, ty : &string)
+    : (string * string list) result =
+    val rest = string.copy (restName)
+    val field = "&\"${string.copy (fieldName)}\""
+    val core = strip_parens (ty)
+    in
+        case strip_type_suffix (&core, &" list") of
+            Some inner =>
+                val decoder = json_decode_fn (&inner)?
+                in Ok (("json.take_list", [rest, field, decoder])) end
+          | None =>
+                (case strip_type_suffix (&core, &" option") of
+                     Some inner =>
+                         val decoder = json_decode_fn (&inner)?
+                         in Ok (("json.take_option", [rest, field, decoder])) end
+                   | None =>
+                         if string.equals (&core, &"int") then
+                             Ok (("json.take_int", [rest, field]))
+                         else if string.equals (&core, &"bool") then
+                             Ok (("json.take_bool", [rest, field]))
+                         else if string.equals (&core, &"string") then
+                             Ok (("json.take_string", [rest, field]))
+                         else
+                             Ok (("json.take_object",
+                                  [rest, field, "${core}_from_json"])))
+    end
+
+fun json_parts (typeName : string, fields : fieldDecl list, index : int,
+                encAcc : string list, guardAcc : string list,
+                nameAcc : string list) : (string list * string list * string list * int) result =
+    case fields of
+        [] => Ok ((list.reverse (encAcc), list.reverse (guardAcc), list.reverse (nameAcc), index))
+      | field :: rest =>
+            (case field of
+                { name = fieldName, ty = ty } =>
+                    val restName = if index = 0 then "fields" else "rest${index}"
+                    val nextName = "rest${index + 1}"
+                    val target = "value.${string.copy (&fieldName)}"
+                    val fieldCopy = string.copy (&fieldName)
+                    val typeCopy = string.copy (&typeName)
+                    val (taker, arguments) =
+                        json_take_parts (&restName, &fieldName, &ty)?
+                    val wrappedArguments = clone (&arguments)
+                    val flatGuard =
+                        "        guard Ok (${fieldCopy}, ${string.copy (&nextName)}) <- ${taker} (${string.join (arguments, ", ")})"
+                    val guardHead =
+                        if string.length (&flatGuard) <= 88 then flatGuard
+                        else
+                            val body = string.join (
+                                list.map (wrappedArguments, arg => "            ${arg}"),
+                                ",\n")
+                            in
+                                "        guard Ok (${fieldCopy}, ${string.copy (&nextName)}) <- ${taker} (\n${body}\n        )"
+                            end
+                    val guardLine =
+                        guardHead ^ "\n" ^
+                        "            else\n" ^
+                        "            Error (\"${typeCopy}: invalid field `${fieldCopy}`\")"
+                    val encoded = json_encoder (&target, &ty)?
+                    val flatEntry =
+                        "            json.entry (\"${fieldCopy}\", ${encoded})"
+                    val encoder =
+                        if string.length (&flatEntry) <= 88 then flatEntry
+                        else
+                            "            json.entry (\n" ^
+                            "                \"${fieldCopy}\",\n" ^
+                            "                ${encoded}\n" ^
+                            "            )"
+                    in
+                        json_parts (
+                            typeName, rest, index + 1,
+                            encoder :: encAcc, guardLine :: guardAcc, fieldName :: nameAcc)
+                    end)
+
+fun json_record (info : declInfo) : string result =
+    case info of
+        RecordDecl ({ name = typeName, params = _, fields = fields }) =>
+            val (encoders, guards, names, fieldCount) = json_parts (
+                string.copy (&typeName), fields, 0, [], [], [])?
+            val lastRest = if fieldCount = 0 then "fields" else "rest${fieldCount}"
+            val namesForFields = clone (&names)
+            val recordFields = string.join (
+                list.map (names, fieldName => "${fieldName} = ${fieldName}"), ", ")
+            val flatOk = "        Ok ({ ${recordFields} })"
+            val okLine =
+                if string.length (&flatOk) <= 88 then flatOk
+                else
+                    val fieldLines = string.join (
+                        list.map (namesForFields,
+                                  fieldName => "                ${fieldName} = ${fieldName}"),
+                        ",\n")
+                    in
+                        "        Ok (\n            {\n${fieldLines}\n            }\n        )"
+                    end
+            val toJson =
+                "fun ${string.copy (&typeName)}_to_json (value : ${string.copy (&typeName)}) : json.value =\n" ^
+                "    json.object (\n        [\n" ^
+                string.join (encoders, ",\n") ^ "\n        ]\n    )"
+            val fromJson =
+                "fun ${string.copy (&typeName)}_from_json (value : json.value) : ${string.copy (&typeName)} result =\n" ^
+                "    let\n" ^
+                "        guard Ok fields <- json.as_object (value)\n" ^
+                "            else\n" ^
+                "            Error (\"${string.copy (&typeName)}: expected an object\")\n" ^
+                string.join (guards, "\n") ^ "\n" ^
+                "        val ignored = json.discard_fields (${lastRest})\n" ^
+                "    in\n" ^
+                okLine ^ "\n" ^
+                "    end"
+            in
+                Ok ("${toJson}\n\n${fromJson}")
+            end
+      | _ => Error ("deriving.expand: json_record expects a record")
+
+fun build (hasFloat : bool, info : declInfo, name : &string) : string result =
+    if string.equals (name, &"eq") then eq_decl (hasFloat, info)
+    else if string.equals (name, &"show") then show_decl (info)
+    else json_record (info)
+
+fun generate (declText : &string, names : string list, acc : string list) : string result =
+    val hasFloat = string.contains (declText, &"float")
+    in
+        case names of
+            [] => Ok (string.join (list.reverse (acc), "\n\n") ^ "\n")
+          | name :: rest =>
+                val info = decode_decl (declText)?
+                val source = build (hasFloat, info, &name)?
+                in
+                    generate (declText, rest, source :: acc)
+                end
+    end
+
+fun name_with (base : &string, suffix : string) : string =
+    "${string.copy (base)}${suffix}"
+
+fun generated_names (typeName : &string, names : string list, hasFloat : bool)
+    : string list =
+    let
+        fun loop (remaining, acc) =
+            case remaining of
+                [] => list.reverse (acc)
+              | name :: rest =>
+                    if string.equals (&name, &"eq") then
+                        val eqName = name_with (typeName, "_eq")
+                        val floatName = name_with (typeName, "_float_eq")
+                        in
+                            if hasFloat then
+                                loop (rest, floatName :: eqName :: acc)
+                            else loop (rest, eqName :: acc)
+                        end
+                    else if string.equals (&name, &"show") then
+                        loop (rest, name_with (typeName, "_to_string") :: acc)
+                    else
+                        loop (
+                            rest,
+                            name_with (typeName, "_from_json") ::
+                            name_with (typeName, "_to_json") :: acc
+                        )
+    in
+        loop (names, [])
+    end
+
+fun collision_check (declaredText : &string, generated : string list) : unit result =
+    case generated of
+        [] => Ok (())
+      | name :: rest =>
+            val needle = ",${string.copy (&name)},"
+            val label = string.copy (&name)
+            in
+                if string.contains (declaredText, &needle) then
+                    Error ("deriving.expand: generated name `${label}` is already declared")
+                else collision_check (declaredText, rest)
+            end
+
+fun wants_strict (names : string list) : bool =
+    case names of
+        [] => false
+      | name :: rest =>
+            if either (string.equals (&name, &"eq"), string.equals (&name, &"show"))
+            then true
+            else wants_strict (rest)
+
+fun expand (request : &ext.request) : string result =
+    val kind = ext.kind (request)
+    val payload = ext.payload (request)
+    guard Some declText <- ext.decl (request)
+        else Error ("deriving.expand: missing declaration")
+    val names = parse_names (&payload)?
+    val verificationNames = parse_names (&payload)?
+    val checkedInfo = decode_decl (&declText)?
+    (* `eq`/`show` ne dérivent ni les listes ni les options ; `json` si.
+       Ne valider les types que pour les dérivations réellement demandées. *)
+    val strictNames = parse_names (&payload)?
+    val strictCheck = wants_strict (strictNames)
+    val checkedInfoResult =
+        if strictCheck then check_decl_types (checkedInfo, false)
+        else Ok (())
+    val checked = checkedInfoResult?
+    val nameInfo = decode_decl (&declText)?
+    val (isData, typeName) =
+        case nameInfo of
+            DataDecl ({ name = value, params = _, constructors = _ }) => (true, value)
+          | RecordDecl ({ name = value, params = _, fields = _ }) => (false, value)
+    val collisionName = string.copy (&typeName)
+    val used = check_names (isData, typeName, verificationNames)?
+    val declaredText = ext.declared (request)
+    val generated = generated_names (
+        &collisionName, names, string.contains (&declText, &"float"))
+    val collided = collision_check (&declaredText, generated)?
+    val generateNames = parse_names (&payload)?
+    val jsonNames = parse_names (&payload)?
+    val wantsJson = list.contains_string (jsonNames, &"json")
+    val jsonInfo = decode_decl (&declText)?
+    val jsonChecked = check_json_types (wantsJson, jsonInfo)?
+    val imported = ext.imports (request)
+    val importedForShow = ext.imports (request)
+    val hasJson = list.contains_string (imported, &"yack/json")
+    val hasString = list.contains_string (importedForShow, &"yack/string")
+    in
+        if negate (string.equals (&kind, &"decl")) then
+            Error ("deriving.expand: expected a declaration attribute")
+        else if either (hasJson, negate (wantsJson)) then
+            val source = generate (&declText, generateNames, [])?
+            in
+
+                if negate (string.contains (&source, &"string.quote")) then Ok (source)
+                else if hasString then Ok (source)
+                else Error ("add `import yack/string`")
+            end
+        else
+            Error ("add `import yack/json`")
+    end
+
+fun contains_name (names : &string list, name : &string) : bool =
+    case names of
+        [] => false
+      | value :: rest => either (string.equals (name, value), contains_name (rest, name))
+
+fun wanted (names : &string list, name : string, detail : string) : ext.completion list =
+    if contains_name (names, &name) then []
+    else
+        val label = string.copy (&name)
+        in [{ label = label, insert = name, detail = detail }]
+        end
+
+(* Ne propose que les dérivations absentes du payload, pour que la
+   complétion ne réécrive pas `eq` déjà tapé. *)
+fun complete (request : &ext.request) : ext.completion list =
+    val payload = ext.payload (request)
+    in
+        case parse_names (&payload) of
+            Error message => []
+          | Ok names =>
+                list.concat [
+                    wanted (&names, "eq", "equality functions"),
+                    wanted (&names, "show", "pretty-printer"),
+                    wanted (&names, "json", "JSON encoder and decoder")
+                ]
+    end
+
+fun main () : unit = ext.serve_with (expand, complete)

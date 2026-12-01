@@ -1,0 +1,104 @@
+
+
+import yack/json
+import yack/string
+
+datatype shape =
+    Circle of int
+  | Rect of int * int
+  | Empty
+
+type user = {
+    id : int,
+    name : string,
+    admin : bool
+}
+
+fun shape_eq (a : &shape, b : &shape) : bool =
+    case (a, b) of
+        (Circle x0, Circle y0) => x0 = y0
+      | (Rect (x0, x1), Rect (y0, y1)) => x0 = y0 && x1 = y1
+      | (Empty, Empty) => true
+      | _ => false
+
+fun shape_to_string (value : &shape) : string =
+    case value of
+        Circle x0 => "Circle ${x0}"
+      | Rect (x0, x1) => "Rect (${x0}, ${x1})"
+      | Empty => "Empty"
+
+fun user_eq (a : &user, b : &user) : bool =
+    case (a, b) of
+        ({ id = x0, name = x1, admin = x2 }, { id = y0, name = y1, admin = y2 }) =>
+            x0 = y0 && x1 = y1 && x2 = y2
+
+fun user_to_string (value : &user) : string =
+    case value of
+        { id = x0, name = x1, admin = x2 } =>
+            let val text0 = string.quote (x1)
+                val text1 = if x2 then "true" else "false"
+            in
+                "{ id = ${x0}, name = ${text0}, admin = ${text1} }"
+            end
+
+fun user_to_json (value : user) : json.value =
+    json.object (
+        [
+            json.entry ("id", json.int (value.id)),
+            json.entry ("name", json.string (value.name)),
+            json.entry ("admin", json.bool (value.admin))
+        ]
+    )
+
+fun user_from_json (value : json.value) : user result =
+    let
+        guard Ok fields <- json.as_object (value)
+            else
+            Error ("user: expected an object")
+        guard Ok (id, rest1) <- json.take_int (fields, &"id")
+            else
+            Error ("user: invalid field `id`")
+        guard Ok (name, rest2) <- json.take_string (rest1, &"name")
+            else
+            Error ("user: invalid field `name`")
+        guard Ok (admin, rest3) <- json.take_bool (rest2, &"admin")
+            else
+            Error ("user: invalid field `admin`")
+        val ignored = json.discard_fields (rest3)
+    in
+        Ok ({ id = id, name = name, admin = admin })
+    end
+
+fun main () =
+    let val circle = Circle (2)
+        val rect = Rect ((2, 3))
+        val other = Rect ((2, 4))
+        val empty : shape = Empty
+        val one : shape = Circle (1)
+        val alice = { id = 1, name = "bob", admin = true }
+        val encoded = { id = 1, name = "bob", admin = true }
+        val document = json.to_string (user_to_json (encoded))
+        val decoded =
+            case json.parse (&document) of
+                Error message => Error (message)
+              | Ok value => user_from_json (value)
+        val sameRect = shape_eq (&rect, &rect)
+        val otherRect = shape_eq (&rect, &other)
+        val sameCircle = shape_eq (&circle, &one)
+        val emptyCircle = shape_eq (&empty, &one)
+    in
+        let val _ = print_string (shape_to_string (&circle))
+            val _ = print_string (shape_to_string (&rect))
+            val _ = print_string (shape_to_string (&empty))
+            val _ =
+                print_string (
+                    "eq ${sameRect}/${otherRect}/${sameCircle}/${emptyCircle}"
+                )
+            val _ = print_string (user_to_string (&alice))
+            val _ = print_string (document)
+        in
+            case decoded of
+                Error message => print_string ("FAIL ${message}")
+              | Ok restored => print_string ("roundtrip ${user_eq (&alice, &restored)}")
+        end
+    end

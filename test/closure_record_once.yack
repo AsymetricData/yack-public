@@ -1,0 +1,14 @@
+
+
+type handler = { on_close : !(unit -> unit) }
+
+fun run (h : handler) : unit =
+    case h of { on_close = run_it } => run_it (())
+
+fun main () =
+    let
+        val name = string_copy (borrow "called")
+        val h : handler = { on_close = u => print_string (name) }
+    in
+        run (h)
+    end

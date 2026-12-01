@@ -1,0 +1,10 @@
+
+
+fun maybe (b : bool, f : @(unit -> int)) : int =
+    if b then f (()) else 0
+
+fun main () =
+    let val first = maybe (true, x => 1)
+        val second = maybe (false, x => 2)
+    in print_int (first + second)
+    end

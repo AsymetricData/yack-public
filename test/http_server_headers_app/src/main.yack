@@ -1,0 +1,102 @@
+
+
+
+
+import http_server/Server as Http
+import net/Http as NetHttp
+import yack/io
+import yack/os
+import yack/string
+
+type state = { count : int }
+
+
+
+fun ordered_header (i : int) : string * string =
+    ("X-Order-" ^ int_to_string (i), "v" ^ int_to_string (i))
+
+fun ordered_headers
+    (i : int, acc : (string * string) list) : (string * string) list =
+    if i < 0 then acc
+    else ordered_headers (i - 1, ordered_header (i) :: acc)
+
+fun dispatch
+    ( request : consume string
+    , state : consume state
+    , date : borrow string
+    , index : borrow NetHttp.head_index
+    ) : Http.response * state =
+    let val target =
+            string.slice
+                (borrow request, index.target_start,
+                 index.target_start + index.target_len)
+    in
+        if target = "/inject-value" then
+            ({ status = 200
+             , headers =
+                [ ("X-Ok", "yes")
+                , ("X-Bad", "a\r\nX-Injected: 1")
+                ]
+             , body = "secret"
+             }, { count = 0 })
+        else if target = "/inject-name-space" then
+            ({ status = 200, headers = [("X Bad", "1")], body = "secret" },
+             { count = 0 })
+        else if target = "/inject-name-colon" then
+            ({ status = 200, headers = [("X:Bad", "1")], body = "secret" },
+             { count = 0 })
+        else if target = "/inject-name-newline" then
+            ({ status = 200, headers = [("X\nEvil", "1")], body = "secret" },
+             { count = 0 })
+        else if target = "/inject-nul" then
+            ({ status = 200, headers = [("X-Nul", "a\0b")], body = "secret" },
+             { count = 0 })
+        else if target = "/envelope" then
+            ({ status = 200
+             , headers =
+                [ ("content-length", "999")
+                , ("Date", "x")
+                , ("Transfer-Encoding", "chunked")
+                , ("X-Keep", "yes")
+                ]
+             , body = "abc"
+             }, { count = 0 })
+        else if target = "/close" then
+            ({ status = 200
+             , headers = [("X-Keep", "yes"), ("Connection", " Close ")]
+             , body = "bye"
+             }, { count = 0 })
+        else if target = "/not-modified" then
+            ({ status = 304
+             , headers = [("X-Ignored", "nope")]
+             , body = "should-not-be-sent"
+             }, { count = 0 })
+        else if target = "/many" then
+            ({ status = 200
+             , headers = ordered_headers (4999, [])
+             , body = "ok"
+             }, { count = 0 })
+        else
+            ({ status = 200, headers = [], body = "ok" }, { count = 0 })
+    end
+
+fun configured_port () : int =
+    let val text = os.getenv_or ("YACK_HTTP_HEADERS_PORT", "18093")
+    in
+        case string_to_int (borrow text) of
+            Some value => value
+          | None => 18093
+    end
+
+fun main () =
+    let val settings = Http.config (configured_port ())
+        val connections = Http.max_connections (settings, 64)
+        val sized = Http.max_response_bytes (connections, 2000000)
+    in
+        case Http.run ({ run = dispatch }, { count = 0 }, sized) of
+            Ok _ => ()
+          | Error message =>
+                let val _ = io.print_line (borrow message)
+                in os.exit (1)
+                end
+    end

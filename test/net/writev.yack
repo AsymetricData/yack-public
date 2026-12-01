@@ -1,0 +1,49 @@
+
+
+
+import yack/array
+import yack/bytes
+import yack/net
+
+fun check_writev (listener : borrow net.listener, port : int) : string =
+    case net.connect_loopback (port, borrow "test.connect") of
+        Error (message) => message
+      | Ok (client) =>
+            case net.accept (listener, borrow "test.accept") of
+                Error (message) =>
+                    let val _ = net.close (client)
+                    in message
+                    end
+              | Ok (server) =>
+                    let val client_fd = net.connection_fd (borrow client)
+                        val server_fd = net.connection_fd (borrow server)
+                        val sent =
+                            net.sendv_string_fds
+                                ( server_fd
+                                , borrow "hello", 0, 5
+                                , borrow "world", 0, 5 )
+                        val buffer : int8 array = array_make (0, 16)
+                        val (received, buffer) =
+                            net.recv_into_fd (client_fd, buffer, 0, 10)
+                        val text =
+                            bytes.to_string_range (borrow buffer, 0, received)
+                        val _ = net.close (server)
+                        val _ = net.close (client)
+                    in
+                        if sent <> int_to_int64 (10) then
+                            "send " ^ int64_to_string (sent)
+                        else if received <> 10 then
+                            "recv " ^ int_to_string (received)
+                        else text
+                    end
+
+fun main () =
+    case net.listen (0, false, 16, borrow "test.listen") of
+        Error (message) => print_string (message)
+      | Ok (listener) =>
+            let val port =
+                    net.local_port_fd (net.listener_fd (borrow listener))
+                val outcome = check_writev (borrow listener, port)
+                val _ = net.close_listener (listener)
+            in print_string (outcome)
+            end

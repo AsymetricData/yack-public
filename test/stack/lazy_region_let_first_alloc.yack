@@ -1,0 +1,28 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+fun pad_score (text : string, flag : bool) : int =
+    let val score = let val wide = "p:" ^ text
+                    in if flag then 1 else 2 end
+        val tail = "t:" ^ int_to_string (score)
+    in string_length (borrow tail) + score end
+
+fun walk (i : int, total : int) : int =
+    if i >= 1000000 then total
+    else
+        let val text = int_to_string (i)
+            val step = pad_score (text, i % 2 = 0)
+        in walk (i + 1, total + step) end
+
+fun main () = print_int (walk (0, 0))

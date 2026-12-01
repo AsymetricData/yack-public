@@ -1,0 +1,16 @@
+import yack/list
+
+fun add_pair (acc : int, x : int) : int =
+    acc + x
+
+fun digits_pair (x : int, acc : int) : int =
+    acc * 10 + x
+
+fun main () =
+    val left = list.foldl (list.range (1, 5), 0, add_pair)
+    val right = list.foldr (list.range (1, 4), 0, digits_pair)
+    val pairs = list.zip (Cons ((1, Cons ((2, Nil)))),
+                          Cons (("a", Cons (("b", Nil)))))
+    val count = list.length (&pairs)
+    in print_int (left + right + count)
+    end

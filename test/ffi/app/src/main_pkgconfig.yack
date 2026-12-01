@@ -1,0 +1,3 @@
+import ffitest/missing
+
+fun main () : unit = print_int (missing.missing ())

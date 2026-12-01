@@ -1,0 +1,13 @@
+
+
+
+type armed : Linear = { slot : int, closing : bool }
+
+fun send_output (armed : armed) : int =
+    if armed.closing then
+        0
+    else
+        case armed of
+            { slot = slot, closing = _ } => slot
+
+fun main () = print_int (send_output ({ slot = 0, closing = true }))

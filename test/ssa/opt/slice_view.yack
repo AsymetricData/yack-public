@@ -1,0 +1,131 @@
+
+
+
+
+
+
+
+
+
+
+
+import yack/list
+import yack/string
+
+
+fun read (t : &string) : int = string_length (t)
+
+
+fun take (s : string) : int = string_length (&s)
+
+
+fun by_length (s : &string) : int =
+    let val t = string_slice (s, 0, 2)
+    in string_length (&t)
+    end
+
+
+fun as_int (s : &string) : int =
+    let val t = string_slice (s, 0, 3)
+    in
+        case string_to_int (&t) of
+            Some value => value
+          | None => -1
+    end
+
+
+fun compared (s : &string) : bool =
+    let val t = string_slice (s, 0, 2)
+    in string.equals (&t, &"he")
+    end
+
+
+fun twice (s : &string) : int =
+    let val t = string_slice (s, 0, 2)
+    in string_length (&t) + string_char_at_unchecked (&t, 1)
+    end
+
+
+fun forwarded (s : &string) : int =
+    let val t = string_slice (s, 0, 2)
+    in read (&t)
+    end
+
+
+fun owned_source (s : string) : int =
+    let val t = string_slice (&s, 0, 2)
+    in string_length (&t)
+    end
+
+
+fun returned (s : &string) : string = string_slice (s, 0, 2)
+
+
+fun stored (s : &string) : string list =
+    Cons ((string_slice (s, 0, 2), Nil))
+
+
+fun consumed (s : &string) : int =
+    let val t = string_slice (s, 0, 2)
+    in take (t)
+    end
+
+
+fun moved_source (s : string) : int =
+    let val t = string_slice (&s, 0, 2)
+        val n = take (s)
+    in n + string_length (&t)
+    end
+
+
+fun local_borrow (s : string) : int =
+    let val b = &s
+        val t = string_slice (b, 0, 2)
+        val n = take (s)
+    in n + string_length (&t)
+    end
+
+
+
+
+fun resliced (line : string) : string =
+    let val copy = string_slice (&line, 0, 4)
+    in string_slice (&copy, 1, 3)
+    end
+
+
+
+fun through_wrapper (s : &string) : string =
+    let val t = string_slice (s, 0, 4)
+    in string.slice (&t, 1, 3)
+    end
+
+fun main () =
+    let val word = "hel" ^ "lo"
+        val a = by_length (&word)
+        val b = as_int (&word)
+        val c = if compared (&word) then 1 else 0
+        val d = twice (&word)
+        val e = forwarded (&word)
+        val f = owned_source (string.copy (&word))
+        val g = returned (&word)
+        val h = stored (&word)
+        val i = consumed (&word)
+        val j = moved_source (string.copy (&word))
+        val k = local_borrow (string.copy (&word))
+        val l = resliced (string.copy (&word))
+        val m = through_wrapper (&word)
+        val _ = print_int (a)
+        val _ = print_int (b)
+        val _ = print_int (c)
+        val _ = print_int (d)
+        val _ = print_int (e)
+        val _ = print_int (f)
+        val _ = print_string (g)
+        val _ = print_int (list.length (&h))
+        val _ = print_int (i)
+        val _ = print_int (j)
+        val _ = print_int (k)
+        val _ = print_string (l)
+    in print_string (m)
+    end

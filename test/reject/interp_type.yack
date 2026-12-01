@@ -1,0 +1,5 @@
+fun main () : unit =
+    let val xs = [1, 2]
+    in
+        print_string ("values=${xs}")
+    end

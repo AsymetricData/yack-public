@@ -1,0 +1,12 @@
+
+
+datatype ('a, #n) vec = Vec of 'a array
+
+fun pop (v : (int, #n + 1) vec) : (int, #n) vec =
+    case v of Vec values => Vec (values)
+
+fun main () =
+    let val zero : (int, 0) vec = Vec (array_make (0, 0))
+        val popped = pop (zero)
+    in case popped of Vec values => print_int (array_length (values))
+    end

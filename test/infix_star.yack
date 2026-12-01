@@ -1,0 +1,16 @@
+
+
+fun ( *** ) (a : int, b : int) : int = a * b
+
+fun apply (f : (int, int) -> int, a : int, b : int) : int = f (a, b)
+
+fun main () : unit =
+    let
+        val product = 2 *** 3
+        val prefix = ( *** ) (4, 5)
+        val higher = apply (( *** ), 6, 7)
+    in
+        print_string
+            (int_to_string (product) ^ "|" ^ int_to_string (prefix) ^ "|" ^
+             int_to_string (higher))
+    end

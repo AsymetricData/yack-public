@@ -1,0 +1,19 @@
+import yack/channel
+
+fun main () =
+    case channel.create (4) of
+        Error message => print_string (message)
+      | Ok (tx, rx) =>
+            let val s1 = channel.clone (&tx)
+                val _ = channel.send (&s1, 1)
+                val _ = channel.send (&tx, 2)
+                val _ = channel.close_sender (s1)
+                val _ = channel.close_sender (tx)
+                val a = channel.recv (&rx)
+                val b = channel.recv (&rx)
+                val c = channel.recv (&rx)
+                val _ = channel.close_receiver (rx)
+            in case (a, b, c) of
+                   (Some x, Some y, None) => print_int (x + y)
+                 | _ => print_string ("bad")
+            end

@@ -1,0 +1,9 @@
+
+
+fun main () =
+    let val original = Cons (("abc", Cons (("de", Nil))))
+        val copy = clone (&original)
+        val freed = list_length (original)
+        val kept = list_length (copy)
+    in print_int (freed + kept)
+    end

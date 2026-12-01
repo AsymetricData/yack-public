@@ -1,0 +1,856 @@
+import yack/array
+import yack/bytes as byte_array
+import yack/list
+import yack/string
+
+extern record addrinfo (size = 48) {
+  ai_flags : int32 @ 0,
+  ai_family : int32 @ 4,
+  ai_socktype : int32 @ 8,
+  ai_protocol : int32 @ 12,
+  ai_addrlen : int32 @ 16,
+  ai_addr : c_ptr @ 24,
+  ai_canonname : c_ptr @ 32,
+  ai_next : c_ptr @ 40
+}
+
+extern record addr_result (size = 8) {
+  value : c_ptr @ 0
+}
+
+extern fun getaddrinfo_raw
+    (node : borrow string, service : borrow string,
+     hints : borrow int8 array, result : borrow mut int8 array) : int =
+    "getaddrinfo"
+
+extern fun freeaddrinfo_raw (address : c_ptr) : unit = "freeaddrinfo"
+
+extern fun getnameinfo_raw
+    (address : c_ptr, length : int, host : borrow mut int8 array,
+     hostLength : int, service : c_ptr, serviceLength : int, flags : int) :
+    int =
+    "getnameinfo"
+
+extern fun socket_raw (family : int, kind : int, protocol : int) : int = "socket"
+
+extern fun connect_raw
+    (descriptor : int, address : c_ptr, length : int) : int =
+    "connect"
+
+extern record pollfd (size = 8) {
+  fd : int32 @ 0,
+  events : int16 @ 4
+}
+
+extern record poll_result (size = 8) {
+  revents : int16 @ 6
+}
+
+extern record so_error (size = 4) {
+  value : int32 @ 0
+}
+
+extern fun poll_raw
+    (fds : borrow mut int8 array, count : int64, timeout : int) : int =
+    "poll"
+
+extern fun getsockopt_raw
+    (descriptor : int, level : int, option : int, value : borrow mut int8 array,
+     length : borrow mut int8 array) : int =
+    "getsockopt"
+
+extern fun fcntl_raw
+    (descriptor : int, command : int, argument : int) : int =
+    "fcntl"
+
+(* Connexion TCP ouverte. Linear : `close` est obligatoire sur chaque
+   chemin. *)
+type connection : Linear = { descriptor : int }
+
+(* TCP listening socket.  Linear: `close_listener` is mandatory.  A distinct
+   type from `connection` stops a caller from accepting on a connection or
+   reading from a listener. *)
+type listener : Linear = { descriptor : int }
+
+(* epoll poller.  Linear: `close_poller` is mandatory. *)
+type poller : Linear = { descriptor : int }
+
+(* Pointeur nul sans construire de valeur depuis un entier métier.
+   Aucun paramètre. *)
+fun internal_null () : c_ptr = c_ptr.of_int (int_to_int64 (0))
+
+(* Construit un `addrinfo` de hints avec `ai_socktype = SOCK_STREAM`.
+   Aucun paramètre. *)
+fun internal_hints () : int8 array =
+    val buffer : int8 array = array_make (0, 48)
+    val typed = array.set (buffer, 8, 1)
+    in typed
+    end
+
+(* Message d'échec de `getaddrinfo`, qui rend un code `EAI_*` et non `errno`.
+   - `operation` : nom public de la fonction appelée.
+   - `code` : code rendu par `getaddrinfo`. *)
+fun internal_gai_error (operation : borrow string, code : int) : string =
+    string_copy (operation) ^ ": getaddrinfo failed (code " ^
+    int_to_string (code) ^ ")"
+
+(* Convertit une adresse `sockaddr` en texte numérique.
+   - `address` : pointeur vers `sockaddr`.
+   - `length` : taille de `sockaddr`. *)
+fun internal_numeric_host (address : c_ptr, length : int) : string =
+    val buffer : int8 array = array_make_uninit (64)
+    val code =
+        getnameinfo_raw
+            (address, length, borrow mut buffer, 64, internal_null (), 0, 1)
+    in
+        if code <> 0 then ""
+        else
+            val text = byte_array.to_string (buffer)
+            val stop = string_find_char (borrow text, 0)
+            in
+                if stop < 0 then text
+                else string_slice (borrow text, 0, stop)
+            end
+    end
+
+(* Parcourt les `addrinfo` et garde les adresses textuelles.
+   - `current` : entrée courante.
+   - `acc` : adresses déjà vues, en ordre inverse. *)
+fun internal_collect (current : c_ptr, acc : string list) : string list =
+    if c_ptr.is_null (current) then list.reverse (acc)
+    else
+        val info : borrow addrinfo = extern_view_ptr (current, 48)
+        (* Field loads of a view are scalars once named: the self call can
+           carry them across the backedge, unlike the view itself. *)
+        val next = info.ai_next
+        val addr = info.ai_addr
+        val addrlen = info.ai_addrlen
+        val text = internal_numeric_host (addr, addrlen)
+        in
+            internal_collect
+                (next, if string_length (borrow text) = 0 then acc
+                       else Cons ((text, acc)))
+        end
+
+(* Résout un nom en adresses numériques.
+   - `host` : nom ou adresse emprunté.
+
+   Rend une liste possédée, vide si `getaddrinfo` n'a rien trouvé. *)
+fun resolve (host : borrow string) : string list result =
+    if string.contains_nul (host) then
+        Error ("net.resolve: argument contains a NUL byte")
+    else
+    val hints = internal_hints ()
+    val holder : int8 array = array_make (0, 8)
+    val code =
+        getaddrinfo_raw
+            (host, borrow "0", borrow hints, borrow mut holder)
+    in
+        if code <> 0 then Error (internal_gai_error (borrow "net.resolve", code))
+        else
+            val result : borrow addr_result = extern_view (borrow holder)
+            val head = result.value
+            val addresses = internal_collect (head, Nil)
+            val _ = freeaddrinfo_raw (head)
+            in
+                Ok (addresses)
+            end
+    end
+
+(* Encode un entier en quatre octets little-endian.
+   - `value` : entier à encoder. *)
+fun internal_int32_bytes (value : int) : string =
+    string_of_char (value % 256) ^
+    string_of_char ((value / 256) % 256) ^
+    string_of_char ((value / 65536) % 256) ^
+    string_of_char ((value / 16777216) % 256)
+
+(* Lit `SO_ERROR` après un `poll` prêt en écriture.
+   - `descriptor` : socket connecté ou en erreur. *)
+fun internal_socket_error (descriptor : int) : int =
+    val value : int8 array = array_make (0, 4)
+    val lengthText = internal_int32_bytes (4)
+    val length = byte_array.from_string (borrow lengthText)
+    val status =
+        getsockopt_raw (descriptor, 1, 4, borrow mut value,
+                        borrow mut length)
+    in
+        if status <> 0 then sys.errno ()
+        else
+            val view : borrow so_error = extern_view (borrow value)
+            in view.value
+            end
+    end
+
+(* Remet un socket en mode bloquant.
+   - `descriptor` : socket passé en non bloquant pour un timeout. *)
+fun internal_set_blocking (descriptor : int) : int =
+    val flags = fcntl_raw (descriptor, 3, 0)
+    in
+        if flags < 0 then sys.errno ()
+        else
+            val nonblocking = (flags / 2048) % 2
+            val cleared =
+                if nonblocking = 1 then flags - 2048 else flags
+            val status = fcntl_raw (descriptor, 4, cleared)
+            in
+                if status < 0 then sys.errno () else 0
+            end
+    end
+
+(* Attend la fin d'une connexion.
+   - `descriptor` : socket dont `connect` est en cours.
+   - `deadline` : échéance monotone, négative pour attendre sans limite. *)
+fun internal_wait_connected (descriptor : int, deadline : int64) : int =
+    val timeout = internal_remaining (deadline)
+    val expired = if deadline < int_to_int64 (0) then false
+                  else timeout <= 0
+    in
+        if expired then 110
+        else
+            (* `struct pollfd` : `fd` sur 4 octets, puis `events = 4`
+               (POLLOUT). L'entier 32 bits 4 little-endian se lit donc
+               `events = 4`, `revents = 0` en deux champs `int16`
+               (Linux x86-64). *)
+            val fdsText =
+                internal_int32_bytes (descriptor) ^
+                internal_int32_bytes (4)
+            val fds = byte_array.from_string (borrow fdsText)
+            val ready = poll_raw (borrow mut fds, int_to_int64 (1), timeout)
+            in
+                if ready < 0 then
+                    val code = sys.errno ()
+                    in
+                        if code = 4 then
+                            internal_wait_connected (descriptor, deadline)
+                        else code
+                    end
+                else if ready = 0 then 110
+                else
+                    val view : borrow poll_result =
+                        extern_view (borrow fds)
+                    in
+                        if view.revents = 0 then 110
+                        else internal_socket_error (descriptor)
+                    end
+            end
+    end
+
+(* Millisecondes restantes avant `deadline`, ou -1 sans limite. La valeur
+   est bornée à `int` pour rester un timeout `poll` valide même après une
+   longue durée de vie du processus.
+   - `deadline` : échéance monotone, négative pour aucune limite. *)
+fun internal_remaining (deadline : int64) : int =
+    if deadline < int_to_int64 (0) then -1
+    else
+        val left = deadline - sys.monotonic_ms ()
+        in
+            if left <= int_to_int64 (0) then 0
+            else if left > int_to_int64 (2147483647) then 2147483647
+            else int64_to_int (left)
+        end
+
+(* Vrai si un timeout est actif et déjà écoulé.
+   - `timed` : vrai si un timeout est demandé.
+   - `remaining` : millisecondes restantes. *)
+fun internal_expired (timed : bool, remaining : int) : bool =
+    if timed then remaining <= 0 else false
+
+(* Termine une attente : rétablit le mode bloquant après un succès.
+   - `descriptor` : socket.
+   - `outcome` : 0 ou errno.
+   - `timed` : vrai si le socket était non bloquant. *)
+fun internal_finish (descriptor : int, outcome : int, timed : bool) : int =
+    if outcome = 0 then
+        if timed then internal_set_blocking (descriptor) else 0
+    else outcome
+
+(* Attend la fin d'une connexion après EINTR, EALREADY ou EINPROGRESS.
+   - `descriptor` : socket.
+   - `deadline` : échéance monotone.
+   - `timed` : vrai si un timeout est demandé. *)
+fun internal_retry (descriptor : int, deadline : int64, timed : bool) : int =
+    val remaining = internal_remaining (deadline)
+    in
+        if internal_expired (timed, remaining) then 110
+        else
+            internal_finish
+                (descriptor,
+                 internal_wait_connected (descriptor, deadline), timed)
+    end
+
+(* Tente `connect` sur une adresse.
+   - `descriptor` : socket ouvert.
+   - `address` : adresse `sockaddr`.
+   - `length` : taille de l'adresse.
+   - `deadline` : échéance monotone, négative pour un connect bloquant.
+
+   Pour un timeout, le socket passe en non bloquant, `poll` attend
+   l'échéance puis `SO_ERROR` donne le résultat ; le mode bloquant est
+   rétabli avant de rendre le descripteur. Après un EINTR la connexion
+   continue en arrière-plan : EALREADY et EISCONN sont gérés de la même
+   façon. Rend 0 en cas de succès, sinon l'errno de l'échec. *)
+fun internal_connect_fd
+    (descriptor : int, address : c_ptr, length : int,
+     deadline : int64) : int =
+    val timed = deadline >= int_to_int64 (0)
+    val blocked =
+        if timed then sys.set_nonblocking (descriptor) else 0
+    val invalid = if timed then blocked < 0 else false
+    in
+        if invalid then sys.errno ()
+        else
+            val status = connect_raw (descriptor, address, length)
+            in
+                if status = 0 then internal_finish (descriptor, 0, timed)
+                else
+                    val code = sys.errno ()
+                    in
+                        if code = 106 then
+                            internal_finish (descriptor, 0, timed)
+                        else if code = 4 then
+                            internal_retry (descriptor, deadline, timed)
+                        else if code = 114 then
+                            internal_retry (descriptor, deadline, timed)
+                        else if code = 115 then
+                            internal_retry (descriptor, deadline, timed)
+                        else code
+                    end
+            end
+    end
+
+(* Essaie chaque `addrinfo` de type stream jusqu'à une connexion réussie.
+   - `current` : entrée courante.
+   - `lastCode` : errno du dernier échec, ou -1.
+   - `deadline` : échéance monotone, négative pour un connect bloquant.
+   - `operation` : nom public pour les messages d'erreur. *)
+fun internal_connect
+    (current : c_ptr, lastCode : int, deadline : int64,
+     operation : borrow string) : int result =
+    if c_ptr.is_null (current) then
+        if lastCode >= 0 then
+            Error (string_copy (operation) ^ ": connect failed (errno " ^
+                   int_to_string (lastCode) ^ ")")
+        else Error (string_copy (operation) ^ ": no stream address")
+    else
+        val info : borrow addrinfo = extern_view_ptr (current, 48)
+        (* Name the view's scalar fields so the recursive calls pass plain
+           values, never a field of a view of the current turn. *)
+        val socktype = info.ai_socktype
+        val next = info.ai_next
+        in
+            if socktype <> 1 then
+                internal_connect (next, lastCode, deadline, operation)
+            else
+                val family = info.ai_family
+                val addr = info.ai_addr
+                val addrlen = info.ai_addrlen
+                val descriptor = socket_raw (family, 524289, 0)
+                in
+                    if descriptor < 0 then
+                        val code = sys.errno ()
+                        in
+                            internal_connect
+                                (next, code, deadline, operation)
+                        end
+                    else
+                        val code =
+                            internal_connect_fd
+                                (descriptor, addr, addrlen, deadline)
+                        in
+                            if code = 0 then Ok (descriptor)
+                            else
+                                val _ = sys.close (descriptor)
+                                in
+                                    internal_connect
+                                        (next, code, deadline, operation)
+                                end
+                        end
+                end
+        end
+
+(* Ouvre une connexion TCP vers `host:port` avec une échéance monotone.
+   - `host` : nom ou adresse emprunté.
+   - `port` : port TCP.
+   - `deadline` : échéance monotone en millisecondes, négative pour un
+     connect bloquant sans limite.
+   - `operation` : nom public pour les messages d'erreur. *)
+fun internal_connect_host
+    (host : borrow string, port : int, deadline : int64,
+     operation : borrow string) : connection result =
+    if string.contains_nul (host) then
+        Error (string_copy (operation) ^ ": argument contains a NUL byte")
+    else if port < 0 then
+        Error (string_copy (operation) ^
+               ": port must be between 0 and 65535")
+    else if port > 65535 then
+        Error (string_copy (operation) ^
+               ": port must be between 0 and 65535")
+    else
+        val service = int_to_string (port)
+        val hints = internal_hints ()
+        val holder : int8 array = array_make (0, 8)
+        val code =
+            getaddrinfo_raw
+                (host, borrow service, borrow hints, borrow mut holder)
+        in
+            if code <> 0 then
+                Error (internal_gai_error (operation, code))
+            else
+                val result : borrow addr_result = extern_view (borrow holder)
+                val head = result.value
+                val outcome =
+                    internal_connect (head, -1, deadline, operation)
+                val _ = freeaddrinfo_raw (head)
+                in
+                    case outcome of
+                        Error (message) => Error (message)
+                      | Ok (descriptor) => Ok ({ descriptor = descriptor })
+                end
+        end
+
+(* Ouvre une connexion TCP vers `host:port`.
+   - `host` : nom ou adresse emprunté.
+   - `port` : port TCP.
+
+   Rend une connexion Linear ; `close` est obligatoire. *)
+fun connect (host : borrow string, port : int) : connection result =
+    internal_connect_host
+        (host, port, int_to_int64 (-1), borrow "net.connect")
+
+(* Ouvre une connexion TCP avec un timeout.
+   - `host` : nom ou adresse emprunté.
+   - `port` : port TCP.
+   - `timeout_ms` : délai maximal en millisecondes, zéro inclus.
+
+   Rend une connexion Linear ou une erreur (`errno 110` si le délai
+   expire). *)
+fun connect_timeout
+    (host : borrow string, port : int, timeout_ms : int) : connection result =
+    if timeout_ms < 0 then
+        Error ("net.connect_timeout: timeout must not be negative")
+    else
+        internal_connect_host
+            (host, port,
+             sys.monotonic_ms () + int_to_int64 (timeout_ms),
+             borrow "net.connect_timeout")
+
+(* Lit le descripteur d'une connexion sans la fermer.
+   - `value` : connexion empruntée. *)
+fun connection_fd (value : borrow connection) : int = value.descriptor
+
+(* Transfère la propriété du descripteur à l'appelant, qui doit le fermer
+   avec `sys.close`. Échappatoire réservée à `net/Net`, qui enveloppe le
+   descripteur dans son propre type Linear ; préférer `connection_fd` pour
+   une lecture sans transfert.
+   - `value` : connexion consommée. *)
+fun unsafe_into_fd (value : connection) : int =
+    case value of
+        { descriptor = descriptor } => descriptor
+
+(* Ferme une connexion. Obligatoire : `connection` est Linear.
+   - `value` : connexion consommée. *)
+fun close (value : connection) : unit =
+    case value of
+        { descriptor = descriptor } =>
+            val _ = sys.close (descriptor)
+            in ()
+            end
+
+(* Open a TCP listening port, with SO_REUSEPORT when `shared`.
+   - `port` : TCP port, `0` to pick a free one.
+   - `shared` : true to share the port between processes.
+   - `backlog` : pending-connection queue length passed to `listen (2)`.
+   - `operation` : public prefix of the error messages. *)
+fun listen
+    (port : int, shared : bool, backlog : int,
+     operation : borrow string) : listener result =
+    val descriptor = sys.socket_tcp ()
+    in
+        if descriptor < 0 then
+            val code = sys.errno ()
+            in
+                Error (string_copy (operation) ^ ": socket failed (errno " ^
+                       int_to_string (code) ^ ")")
+            end
+        else
+            val _ = sys.reuseaddr (descriptor)
+            val _ = if shared then sys.reuseport (descriptor) else 0
+            val bound = sys.bind_any (descriptor, port)
+            in
+                if bound < 0 then
+                    val code = sys.errno ()
+                    val _ = sys.close (descriptor)
+                    in
+                        Error (string_copy (operation) ^
+                               ": bind failed (errno " ^
+                               int_to_string (code) ^ ")")
+                    end
+                else
+                    val listening = sys.listen (descriptor, backlog)
+                    in
+                        if listening < 0 then
+                            val code = sys.errno ()
+                            val _ = sys.close (descriptor)
+                            in
+                                Error (string_copy (operation) ^
+                                       ": listen failed (errno " ^
+                                       int_to_string (code) ^ ")")
+                            end
+                        else Ok ({ descriptor = descriptor })
+                    end
+            end
+    end
+
+(* Read a listener's descriptor without closing it.
+   - `value` : borrowed listener. *)
+fun listener_fd (value : borrow listener) : int = value.descriptor
+
+(* Local port of a listening descriptor, without transferring ownership.
+   - `descriptor` : borrowed descriptor. *)
+fun local_port_fd (descriptor : int) : int = sys.local_port (descriptor)
+
+(* Accept a connection on a borrowed listening descriptor.
+   - `descriptor` : listener descriptor.
+   - `operation` : public prefix of the error messages. *)
+fun accept_fd (descriptor : int, operation : borrow string) :
+    connection result =
+    val accepted = sys.accept (descriptor)
+    in
+        if accepted < 0 then
+            val code = sys.errno ()
+            in
+                Error (string_copy (operation) ^ ": accept failed (errno " ^
+                       int_to_string (code) ^ ")")
+            end
+        else Ok ({ descriptor = accepted })
+    end
+
+(* Accept on a borrowed listening descriptor, reporting the errno instead
+   of a message.  A reactor needs the number to tell EINTR and EAGAIN from a
+   real failure; it reads `sys.errno ()` again on `None`, which is still
+   valid because this function makes no other call.
+   - `descriptor` : listener descriptor.
+   Returns `(Some connection, 0)` or `(None, errno)`. *)
+fun accept_try_fd (descriptor : int) : (connection option * int) =
+    val accepted = sys.accept (descriptor)
+    in
+        if accepted < 0 then (None, sys.errno ())
+        else (Some ({ descriptor = accepted }), 0)
+    end
+
+(* Accept a connection.  The returned stream is Linear.
+   - `value` : borrowed listener.
+   - `operation` : public prefix of the error messages. *)
+fun accept (value : borrow listener, operation : borrow string) :
+    connection result =
+    accept_fd (value.descriptor, operation)
+
+(* Close a listener.  Mandatory: `listener` is Linear.
+   - `value` : consumed listener. *)
+fun close_listener (value : listener) : unit =
+    case value of
+        { descriptor = descriptor } =>
+            val _ = sys.close (descriptor)
+            in ()
+            end
+
+(* Open a loopback connection.  The returned stream is Linear.
+   - `port` : TCP port.
+   - `operation` : public prefix of the error messages. *)
+fun connect_loopback (port : int, operation : borrow string) :
+    connection result =
+    val descriptor = sys.socket_tcp ()
+    in
+        if descriptor < 0 then
+            val code = sys.errno ()
+            in
+                Error (string_copy (operation) ^ ": socket failed (errno " ^
+                       int_to_string (code) ^ ")")
+            end
+        else
+            val connected = sys.connect_loopback (descriptor, port)
+            in
+                if connected < 0 then
+                    val code = sys.errno ()
+                    val _ = sys.close (descriptor)
+                    in
+                        Error (string_copy (operation) ^
+                               ": connect failed (errno " ^
+                               int_to_string (code) ^ ")")
+                    end
+                else Ok ({ descriptor = descriptor })
+            end
+    end
+
+(* Switch a descriptor to non-blocking, without transferring ownership.
+   - `descriptor` : borrowed descriptor. *)
+fun set_nonblocking_fd (descriptor : int) : int =
+    sys.set_nonblocking (descriptor)
+
+(* Switch a connection to non-blocking.
+   - `value` : borrowed connection. *)
+fun set_nonblocking (value : borrow connection) : int =
+    set_nonblocking_fd (value.descriptor)
+
+(* Turn TCP_NODELAY on, without transferring ownership.
+   - `descriptor` : borrowed descriptor. *)
+fun nodelay_fd (descriptor : int) : int =
+    sys.nodelay (descriptor)
+
+(* Create an epoll poller (the primitive already passes EPOLL_CLOEXEC).
+   - `operation` : public prefix of the error messages. *)
+fun poller_create (operation : borrow string) : poller result =
+    val descriptor = sys.epoll_create ()
+    in
+        if descriptor < 0 then
+            val code = sys.errno ()
+            in
+                Error (string_copy (operation) ^
+                       ": epoll_create1 failed (errno " ^
+                       int_to_string (code) ^ ")")
+            end
+        else Ok ({ descriptor = descriptor })
+    end
+
+(* Read a poller's descriptor without closing it.
+   - `value` : borrowed poller. *)
+fun poller_fd (value : borrow poller) : int = value.descriptor
+
+(* Close a poller.  Mandatory: `poller` is Linear.
+   - `value` : consumed poller. *)
+fun close_poller (value : poller) : unit =
+    case value of
+        { descriptor = descriptor } =>
+            val _ = sys.close (descriptor)
+            in ()
+            end
+
+(* Watch a borrowed descriptor for readability.
+   - `descriptor` : poller descriptor.
+   - `target` : descriptor to watch.
+   - `operation` : public prefix of the error messages. *)
+fun watch_read_fd
+    (descriptor : int, target : int, operation : borrow string) :
+    unit result =
+    val code = sys.epoll_add (descriptor, target, 1)
+    in
+        if code < 0 then
+            val error = sys.errno ()
+            in
+                Error (string_copy (operation) ^
+                       ": epoll_ctl add failed (errno " ^
+                       int_to_string (error) ^ ")")
+            end
+        else Ok (())
+    end
+
+(* Watch a connection for readability.
+   - `value` : borrowed poller.
+   - `target` : borrowed connection.
+   - `operation` : public prefix of the error messages. *)
+fun watch_read
+    (value : borrow poller, target : borrow connection,
+     operation : borrow string) : unit result =
+    watch_read_fd (value.descriptor, target.descriptor, operation)
+
+(* Stop watching a borrowed descriptor.
+   - `descriptor` : poller descriptor.
+   - `target` : watched descriptor.
+   - `operation` : public prefix of the error messages. *)
+fun unwatch_fd
+    (descriptor : int, target : int, operation : borrow string) :
+    unit result =
+    val code = sys.epoll_del (descriptor, target)
+    in
+        if code < 0 then
+            val error = sys.errno ()
+            in
+                Error (string_copy (operation) ^
+                       ": epoll_ctl del failed (errno " ^
+                       int_to_string (error) ^ ")")
+            end
+        else Ok (())
+    end
+
+(* Stop watching a connection.
+   - `value` : borrowed poller.
+   - `target` : borrowed connection.
+   - `operation` : public prefix of the error messages. *)
+fun unwatch
+    (value : borrow poller, target : borrow connection,
+     operation : borrow string) : unit result =
+    unwatch_fd (value.descriptor, target.descriptor, operation)
+
+(* Register a borrowed descriptor with an explicit event token.
+   A reactor keeps its slot number in the token, so `wait` returns it in the
+   `fds` array instead of the descriptor.  Returns the raw `epoll_ctl`
+   result; the caller decides what a failure means.
+   - `descriptor` : poller descriptor.
+   - `target` : descriptor to watch.
+   - `events` : interest mask (`1` read, `4` write).
+   - `token` : value returned by `wait`. *)
+fun watch_token_fd
+    (descriptor : int, target : int, events : int, token : int) : int =
+    sys.epoll_add_token (descriptor, target, events, token)
+
+(* Change the interest mask and token of an already watched descriptor.
+   Returns the raw `epoll_ctl` result.
+   - `descriptor` : poller descriptor.
+   - `target` : watched descriptor.
+   - `events` : new interest mask.
+   - `token` : new token. *)
+fun modify_token_fd
+    (descriptor : int, target : int, events : int, token : int) : int =
+    sys.epoll_mod_token (descriptor, target, events, token)
+
+(* Send the bytes of `text` starting at `offset`, without transferring
+   ownership of the string.  Returns the byte count, or -1 on failure (read
+   `sys.errno ()` right away).
+   - `descriptor` : borrowed socket descriptor.
+   - `text` : borrowed text.
+   - `offset` : first byte to send.
+   - `length` : number of bytes to send. *)
+fun send_string_fd
+    (descriptor : int, text : borrow string, offset : int, length : int) :
+    int =
+    sys.send_string_raw (descriptor, text, offset, length)
+
+(* Envoie deux vues de chaînes en un seul `writev`, sans les concaténer.
+   Les offsets/counts sont bornés par le runtime. Rend le nombre d'octets
+   écrits, ou un code négatif (errno dans `sys.errno ()`).
+   - `descriptor` : socket non bloquant.
+   - `first`, `second` : buffers empruntés.
+   - `firstOffset`, `firstCount`, `secondOffset`, `secondCount` : vues. *)
+fun sendv_string_fds
+    ( descriptor : int
+    , first : borrow string
+    , firstOffset : int
+    , firstCount : int
+    , second : borrow string
+    , secondOffset : int
+    , secondCount : int
+    ) : int64 =
+    sys.sendv_strings_raw
+        ( descriptor, first, firstOffset, firstCount,
+          second, secondOffset, secondCount )
+
+(* Receive at most `length` bytes into `buffer` at `offset`.  Returns the
+   byte count (0 on EOF, -1 on failure, with `sys.errno ()` still valid right
+   after), together with the buffer so the caller keeps ownership.
+   - `descriptor` : borrowed socket descriptor.
+   - `buffer` : destination buffer, passed by ownership and returned.
+   - `offset` : first byte to fill.
+   - `length` : maximum number of bytes to receive.
+
+   The buffer is not taken as `borrow int8 array` like the other `*_fd`
+   functions: the receive primitive writes through it, and a shared borrow is
+   read-only in this language.  Callers rebind the result:
+   `val (received, data) = net.recv_into_fd (...)`.
+   *)
+fun recv_into_fd
+    (descriptor : int, buffer : int8 array, offset : int, length : int) :
+    (int * int8 array) =
+    val received =
+        sys.recv_into_raw (descriptor, buffer, offset, length)
+    in (received, buffer)
+    end
+
+(* Wait for events on a borrowed poller descriptor.
+   - `descriptor` : poller descriptor.
+   - `fds` : array of ready descriptors, filled by the call.
+   - `events` : array of events, filled by the call.
+   - `maxevents` : maximum number of events, positive and at most the length
+     of both arrays.
+   - `timeout` : delay in milliseconds, negative to wait forever.
+   - `operation` : public prefix of the error messages.
+
+   `EINTR` returns `Ok 0`: no event, the caller may retry.
+
+   The two arrays are passed by ownership and returned, because the primitive
+   writes their slots and a shared borrow is read-only in this language.  A
+   reactor rebinds them to read the tokens after the call:
+   `val (ready, fds, events) = net.wait_fd (...)`.
+   *)
+fun wait_fd
+    (descriptor : int, fds : int32 array, events : int32 array,
+     maxevents : int, timeout : int, operation : borrow string) :
+    (int result * int32 array * int32 array) =
+    if maxevents <= 0 then
+        ( Error (string_copy (operation) ^
+                 ": maxevents must be positive (got " ^
+                 int_to_string (maxevents) ^ ")")
+        , fds
+        , events
+        )
+    else if maxevents > array.length (borrow fds) then
+        ( Error (string_copy (operation) ^
+                 ": maxevents exceeds fds length (" ^
+                 int_to_string (maxevents) ^ " > " ^
+                 int_to_string (array.length (borrow fds)) ^ ")")
+        , fds
+        , events
+        )
+    else if maxevents > array.length (borrow events) then
+        ( Error (string_copy (operation) ^
+                 ": maxevents exceeds events length (" ^
+                 int_to_string (maxevents) ^ " > " ^
+                 int_to_string (array.length (borrow events)) ^ ")")
+        , fds
+        , events
+        )
+    else
+        val ready =
+            sys.epoll_wait (descriptor, fds, events, maxevents, timeout)
+        in
+            if ready < 0 then
+                val error = sys.errno ()
+                in
+                    if error = 4 then (Ok (0), fds, events)
+                    else
+                        ( Error (string_copy (operation) ^
+                                 ": epoll_wait failed (errno " ^
+                                 int_to_string (error) ^ ")")
+                        , fds
+                        , events
+                        )
+                end
+            else (Ok (ready), fds, events)
+        end
+
+(* Wait for events on a borrowed poller descriptor, with no message: a
+   reactor tests the returned count against -1 and reads `sys.errno ()`
+   itself (no call happens in between).  `maxevents` is clamped to the two
+   array lengths, so a bad bound cannot write past a buffer.
+   - `descriptor` : poller descriptor.
+   - `fds`, `events` : arrays filled by the call, returned unchanged.
+   - `maxevents` : requested batch, clamped.
+   - `timeout` : delay in milliseconds, negative to wait forever. *)
+fun wait_try_fd
+    (descriptor : int, fds : int32 array, events : int32 array,
+     maxevents : int, timeout : int) :
+    (int * int32 array * int32 array) =
+    val fdsLength = array.length (borrow fds)
+    val eventsLength = array.length (borrow events)
+    val limit =
+        if maxevents < fdsLength then maxevents else fdsLength
+    val limit =
+        if limit < eventsLength then limit else eventsLength
+    in
+        if limit <= 0 then (0, fds, events)
+        else
+            val ready =
+                sys.epoll_wait (descriptor, fds, events, limit, timeout)
+            in (ready, fds, events)
+            end
+    end
+
+(* Wait for readability events on a poller.
+   - `value` : borrowed poller.
+   - `fds`, `events`, `maxevents`, `timeout` : see `wait_fd`.
+   - `operation` : public prefix of the error messages. *)
+fun wait
+    (value : borrow poller, fds : int32 array, events : int32 array,
+     maxevents : int, timeout : int, operation : borrow string) :
+    (int result * int32 array * int32 array) =
+    wait_fd (value.descriptor, fds, events, maxevents, timeout, operation)

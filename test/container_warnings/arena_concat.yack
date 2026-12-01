@@ -1,0 +1,10 @@
+import yack/string
+
+fun loop (k : int, acc : string) : string =
+    if k = 0 then acc else loop (k - 1, acc ^ "x")
+
+fun main () =
+    arena
+        val s = loop (10, "")
+    in print_int (string.length (borrow s))
+    end

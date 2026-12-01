@@ -1,0 +1,60 @@
+
+
+
+
+
+import yack/channel
+import yack/pool
+
+
+fun submit_all (values : &int channel.sender, workers : &pool.pool,
+                remaining : int) : unit =
+    if remaining <= 0 then ()
+    else
+        let val sender = channel.clone (values)
+            val job = pool.Task (u =>
+                          let val _ = channel.send (&sender, remaining)
+                              val _ = channel.close_sender (sender)
+                          in () end)
+            val _ = pool.submit (workers, job)
+        in submit_all (values, workers, remaining - 1) end
+
+
+fun summary (values : int list, count : int, sum : int) : (int * int) =
+    case values of
+        [] => (count, sum)
+      | value :: rest => summary (rest, count + 1, sum + value)
+
+fun main () =
+    case channel.create (16) of
+        Error message => print_string (message)
+      | Ok (tx, rx) =>
+            case pool.create (4) of
+                Error message =>
+                    let val _ = channel.close_sender (tx)
+                        val _ = channel.close_receiver (rx)
+                    in print_string (message) end
+              | Ok workers =>
+                    let val _ = submit_all (&tx, &workers, 8)
+                        val _ = pool.shutdown (workers)
+                        val _ = channel.close_sender (tx)
+                        val values = channel.drain (rx)
+                        val (count, sum) = summary (values, 0, 0)
+                        val zero =
+                            case pool.create (0) of
+                                Error text => text
+                              | Ok pool =>
+                                    let val _ = pool.shutdown (pool)
+                                    in "unexpected Ok" end
+                        val too_big =
+                            case pool.create (1025) of
+                                Error text => text
+                              | Ok pool =>
+                                    let val _ = pool.shutdown (pool)
+                                    in "unexpected Ok" end
+                    in
+                        print_string
+                            (int_to_string (count) ^ " " ^
+                             int_to_string (sum) ^ " | " ^
+                             zero ^ " | " ^ too_big)
+                    end

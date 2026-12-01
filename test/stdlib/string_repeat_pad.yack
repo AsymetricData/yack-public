@@ -1,0 +1,35 @@
+import yack/string
+
+
+
+
+fun main () =
+    let val _ = print_string (string.repeat (borrow "ab", 0))
+        val _ = print_string (string.repeat (borrow "ab", -3))
+        val _ = print_string (string.repeat (borrow "", 5))
+        val _ = print_string (string.repeat (borrow "ab", 1))
+        val _ = print_string (string.repeat (borrow "ab", 3))
+        val big = string.repeat (borrow "x", 1000000)
+        val _ = print_int (string.length (borrow big))
+        val _ = print_string (string.pad_left (borrow "abc", 2, 46))
+        val _ = print_string (string.pad_left (borrow "abc", 6, 46))
+        val _ = print_string (string.pad_right (borrow "abc", 6, 46))
+        val _ = print_string (string.pad_right (borrow "", 3, 46))
+        val padded = string.pad_left (borrow "x", 1000000, 32)
+        val _ = print_int (string.length (borrow padded))
+        val _ = print_string (string.replace (borrow "abcabc", borrow "abc", borrow "XY"))
+        val _ = print_string (string.replace (borrow "abcabc", borrow "abc", borrow ""))
+        val _ = print_string (string.replace (borrow "abcabc", borrow "bc", borrow "B"))
+        val _ = print_string (string.replace (borrow "aaaa", borrow "aa", borrow "b"))
+        val _ = print_string (string.replace (borrow "abc", borrow "z", borrow "y"))
+        val _ = print_string (string.replace (borrow "", borrow "a", borrow "b"))
+        val _ = print_string (string.replace (borrow "abc", borrow "", borrow "b"))
+        val _ = print_string (string.replace (borrow "abc", borrow "abc", borrow "ZZZ"))
+        val _ = print_string (string.replace (borrow "xabcabcy", borrow "abc", borrow "12345"))
+        val repeated = string.repeat (borrow "ab", 500000)
+        val replaced = string.replace (borrow repeated, borrow "ab", borrow "c")
+        val _ = print_int (string.length (borrow replaced))
+        val _ = print_string (string.replace_from (borrow "abcabc", borrow "abc", borrow "X", 0, 6, 3, "P"))
+        val _ = print_string (string.replace_from (borrow "abcabc", borrow "abc", borrow "X", 3, 6, 3, "abc"))
+    in print_string ("end")
+    end

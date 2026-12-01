@@ -1,0 +1,6 @@
+yack-link: clang -O2 -Wno-override-module -o '<TMP>/plain' '<TMP>/plain.ll' > '<TMP>/plain.clang.log' 2>&1
+yack-link: clang -O2 -Wno-override-module -o '<TMP>/openssl_import' '<TMP>/openssl_import.ll' > '<TMP>/openssl_import.clang.log' 2>&1
+yack-link: clang -O2 -Wno-override-module -o '<TMP>/openssl_call' '<TMP>/openssl_call.ll' -lcrypto > '<TMP>/openssl_call.clang.log' 2>&1
+yack-link: clang -O2 -Wno-override-module -o '<TMP>/sqlite' '<TMP>/sqlite.ll' -lsqlite3 > '<TMP>/sqlite.clang.log' 2>&1
+yack-link: clang -O2 -Wno-override-module -o '<TMP>/json_fast_import' '<TMP>/json_fast_import.ll' > '<TMP>/json_fast_import.clang.log' 2>&1
+yack-link: clang -O2 -Wno-override-module -o '<TMP>/json_fast_call' '<TMP>/json_fast_call.ll' '<TMP>/yyjson-yack_json_ffi-<KEY>.o' '<TMP>/yyjson-yyjson-<KEY>.o' > '<TMP>/json_fast_call.clang.log' 2>&1

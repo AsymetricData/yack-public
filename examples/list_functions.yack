@@ -1,0 +1,14 @@
+import yack/list
+
+fun double (x : int) : int = x * 2
+fun greater_than_two (x : int) : bool = x > 2
+fun add_pair (acc : int, x : int) : int =
+    acc + x
+
+fun main () =
+    val values = Cons ((1, Cons ((2, Cons ((3, Nil))))))
+    val mapped = list.map (values, double)
+    val kept = list.filter (mapped, greater_than_two)
+    val total = list.foldl (kept, 0, add_pair)
+    in print_int (total)
+    end

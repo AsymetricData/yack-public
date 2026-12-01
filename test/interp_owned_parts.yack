@@ -1,0 +1,13 @@
+fun main () : unit =
+    let val name = string_copy (&"bob")
+        val a = "hi ${string_copy (&name) ^ "!"}, ${int_to_string (7)}"
+        val b = "${name} has ${int_to_string (2)}"
+        val c = "${string_copy (&"x") ^ "y"} ${3 + 4}"
+    in
+        let val _ = print_string (a)
+            val _ = print_string (b)
+            val _ = print_string (c)
+        in
+            ()
+        end
+    end

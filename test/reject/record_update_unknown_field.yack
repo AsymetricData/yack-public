@@ -1,0 +1,6 @@
+type point = { x : int, y : int }
+
+fun main () : unit =
+    let val p : point = { x = 1, y = 2 }
+        val q = { p with z = 3 }
+    in print_int (q.x) end

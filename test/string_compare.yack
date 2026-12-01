@@ -1,0 +1,33 @@
+
+fun same (x : ''a, y : ''a) : bool = x = y
+
+fun borrowed_eq (left : &string, right : &string) : bool = left = right
+
+fun borrowed_order (text : &string) : bool =
+    text <> "x" && text < "c" && text <= "bob" && text > "a" && text >= "bob"
+
+fun one_borrow (text : &string) : bool = text = "bob" && text <> "" && text < "c"
+
+fun main () =
+    let val name = "bob"
+        val eq = name = "bob"
+        val ne = name <> ""
+        val lt = "abc" < "abd"
+        val le = "abc" <= "abc"
+        val gt = "abd" > "abc"
+        val ge = "abc" >= "abc"
+        val empty = "" = "" && "" < "a" && "" <= "" && "a" > "" && "a" >= ""
+        val prefix = "ab" < "abc" && "abc" > "ab" && "ab" <> "abc" && "ab" <= "abc"
+
+        val bytes = "a" < "é" && "é" < "ê" && "é" > "z" && "ÿ" > "é"
+        val borrowed = borrowed_eq (&name, &name) && borrowed_order (&name)
+        val oneBorrow = one_borrow (&name)
+        val generic = same ("bob", "bob") && same ("bob", "alice") = false
+        val report =
+            "${eq}/${ne}/${lt}/${le}/${gt}/${ge}/${empty}/${prefix}/${bytes}/${borrowed}/${oneBorrow}/${generic}"
+        val _ = print_string (report)
+
+        val _ = print_string (name)
+    in
+        ()
+    end

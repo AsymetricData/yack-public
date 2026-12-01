@@ -1,0 +1,10 @@
+
+
+
+fun pair (a : 'a, b : 'a) : 'a * 'a = (a, b)
+
+fun main () =
+    let val p = pair (0, int_to_int64 (3))
+    in
+        print_int (int64_to_int (p.1))
+    end

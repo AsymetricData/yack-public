@@ -1,0 +1,13 @@
+import yack/list
+import yack/string
+
+fun string_size (s : string) : int = string.length (borrow s)
+fun add_pair (acc : int, x : int) : int =
+    acc + x
+
+fun main () =
+    val values = Cons (("ab", Cons (("c", Nil))))
+    val sizes = list.map (values, string_size)
+    val total = list.foldl (sizes, 0, add_pair)
+    in print_int (total)
+    end

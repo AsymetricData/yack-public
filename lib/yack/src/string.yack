@@ -1,0 +1,1482 @@
+import yack/array
+import yack/bytes as byte_array
+import yack/char
+import yack/list
+
+(* yack/string : chaînes d'octets, indexées par octet.
+
+Toutes les fonctions de lecture prennent `borrow string` et ne déplacent
+donc pas l'argument. Les fonctions qui construisent une chaîne retournent
+une chaîne possédée. L'UTF-8 est traité dans `yack/utf8`. *)
+(* Crée une copie possédée de la chaîne sans modifier la source.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+
+   Retourne une chaîne possédée ; les arguments empruntés restent inchangés. *)
+fun copy (text : borrow string) : string = string_slice (text, 0, string_length (text))
+
+(* Renvoie la longueur de la chaîne en octets.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+
+   Retourne un entier ; les arguments empruntés restent inchangés. *)
+fun length (text : borrow string) : int = string_length (text)
+
+(* Indique si la chaîne ne contient aucun octet.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+
+   Retourne un booléen ; les arguments empruntés restent inchangés. *)
+fun is_empty (text : borrow string) : bool = string_length (text) = 0
+
+(* Lit un octet à un index et représente les indices hors limites par `None`.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `index` : index de l’octet à lire, à partir de zéro.
+
+   Retourne `None` si l’index est hors limites, sinon `Some` du code d’octet ; la
+   source reste empruntée. *)
+fun char_at (text : borrow string, index : int) : int option =
+    if index < 0 then
+        None
+    else if index >= string_length (text) then
+        None
+    else
+        Some (string_char_at_unchecked (text, index))
+
+(* Lit le code d’octet à un index supposé valide.
+   - `text` : chaîne source empruntée, indexée par octet.
+   - `index` : index valide de l’octet à lire, à partir de zéro.
+
+   Retourne le code d’octet à l’index valide demandé ; la source reste empruntée. *)
+fun char_at_unchecked (text : borrow string, index : int) : int =
+    string_char_at_unchecked (text, index)
+
+(* Construit une chaîne d’un seul octet.
+   - `value` : code d’octet, de 0 à 255.
+
+   Retourne une chaîne neuve possédée de longueur 1. *)
+fun of_char (value : int) : string = string_of_char (value)
+
+(* Cherche un octet à partir d’un index.
+   - `text` : chaîne source empruntée, indexée par octet.
+   - `start` : index de départ de la recherche, à partir de zéro.
+   - `character` : code d’octet cherché.
+
+   Retourne l’index de la première occurrence à partir de `start`, ou `-1`
+   si l’octet est absent ; la source reste empruntée. *)
+fun index_of_char_from
+        (text : borrow string, start : int, character : int) : int =
+    string_find_char_from (text, start, character)
+
+(* Cherche la première occurrence d’un octet.
+   - `text` : chaîne source empruntée, indexée par octet.
+   - `character` : code d’octet cherché.
+
+   Retourne l’index de la première occurrence, ou `-1` si l’octet est
+   absent ; la source reste empruntée. *)
+fun index_of_char (text : borrow string, character : int) : int =
+    index_of_char_from (text, 0, character)
+
+(* Un octet NUL *dans* une chaîne la tronque en silence quand on la copie
+   pour C. Les wrappers qui passent un nom (chemin, hôte, service) refusent
+   la chaîne avant l'appel avec ce test partagé. *)
+fun contains_nul (text : borrow string) : bool = index_of_char (text, 0) >= 0
+
+(* Lit le code d’octet à un index et rend `-1` hors limites, comme le builtin
+   `string_char_at`.
+   - `text` : chaîne source empruntée, indexée par octet.
+   - `index` : index de l’octet à lire, à partir de zéro.
+
+   Retourne `-1` si l’index est négatif ou supérieur à la longueur, sinon le
+   code d’octet ; la source reste empruntée. *)
+fun char_at_int (text : borrow string, index : int) : int =
+    if index < 0 then
+        -1
+    else if index >= string_length (text) then
+        -1
+    else
+        string_char_at_unchecked (text, index)
+
+(* Extrait une tranche en octets après avoir borné ses extrémités à la chaîne.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `start` : index inclusif de début en octets.
+   - `stop` : index exclusif de fin en octets.
+
+   Retourne une chaîne possédée ; les arguments empruntés restent inchangés. *)
+fun slice (text : borrow string, start : int, stop : int) : string =
+    val size = string_length (text)
+    val first = if start < 0 then 0 else if start > size then size else start
+    val last = if stop < 0 then 0 else if stop > size then size else stop
+    in
+        if last <= first then "" else string_slice (text, first, last)
+    end
+
+(* Compare deux chaînes octet par octet.
+   - `left` : première chaîne empruntée (emprunté, non consommé ni modifié en place).
+   - `right` : seconde chaîne empruntée (emprunté, non consommé ni modifié en place).
+
+   Retourne un booléen ; les arguments empruntés restent inchangés. *)
+fun equals (left : borrow string, right : borrow string) : bool =
+    string_eq (left, right)
+
+(* Compare deux chaînes sans sortie anticipée sur le contenu : le nombre
+   d'itérations ne dépend que des longueurs, jamais des octets. À utiliser
+   pour vérifier un secret (tag HMAC, jeton) qu'un attaquant peut deviner.
+   - `left` : première chaîne empruntée (non consommée ni modifiée).
+   - `right` : seconde chaîne empruntée (non consommée ni modifiée).
+
+   Retourne `false` tout de suite quand les longueurs diffèrent (une longueur
+   est publique), sinon compare tous les octets et rend `true` s'ils sont tous
+   égaux. *)
+fun eq_constant_time (left : borrow string, right : borrow string) : bool =
+    val size = string_length (left)
+    val sameSize = size = string_length (right)
+    (* `lor` accumule les différences : aucun test sur le contenu, donc
+       aucune branche qui dépendrait du premier octet qui diffère. *)
+    fun loop (index : int, difference : int) : int =
+        if index = size then difference
+        else
+            loop
+                ( index + 1
+                , difference lor
+                  (string_char_at_unchecked (left, index) lxor
+                   string_char_at_unchecked (right, index)) )
+    in
+        sameSize andalso loop (0, 0) = 0
+    end
+
+(* Compare lexicographiquement deux chaînes à partir d’un index en octets.
+   - `left` : première chaîne empruntée (emprunté, non consommé ni modifié en place).
+   - `right` : seconde chaîne empruntée (emprunté, non consommé ni modifié en place).
+   - `index` : index en octets où reprendre le traitement.
+
+   Retourne un entier négatif, nul ou positif selon l’ordre lexicographique en
+   octets. *)
+fun compare_from (left : borrow string, right : borrow string, index : int) : int =
+    val leftSize = string_length (left)
+    val rightSize = string_length (right)
+    in
+        if index >= leftSize then
+            if index >= rightSize then 0 else -1
+        else if index >= rightSize then
+            1
+        else
+            val a = string_char_at_unchecked (left, index)
+            val b = string_char_at_unchecked (right, index)
+            in
+                if a < b then
+                    -1
+                else if a > b then 1 else compare_from (left, right, index + 1)
+            end
+    end
+
+(* Compare lexicographiquement deux chaînes en octets.
+   - `left` : première chaîne empruntée (emprunté, non consommé ni modifié en place).
+   - `right` : seconde chaîne empruntée (emprunté, non consommé ni modifié en place).
+
+   Retourne un entier négatif, nul ou positif selon l’ordre lexicographique en
+   octets. *)
+fun compare (left : borrow string, right : borrow string) : int =
+    compare_from (left, right, 0)
+
+(* Vérifie si une séquence d’octets correspond à une position donnée.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `needle` : sous-chaîne recherchée, empruntée (emprunté, non consommé ni modifié
+     en place).
+   - `start` : index inclusif de début en octets.
+   - `index` : index courant dans la sous-chaîne recherchée.
+   - `size` : nombre d’octets à comparer.
+
+   Retourne un booléen ; les arguments empruntés restent inchangés. *)
+fun matches_at (
+    text : borrow string,
+    needle : borrow string,
+    start : int,
+    index : int,
+    size : int
+) : bool =
+    if index >= size then
+        true
+    else if string_char_at_unchecked (text, start + index) <>
+        string_char_at_unchecked (needle, index) then
+        false
+    else
+        matches_at (text, needle, start, index + 1, size)
+
+(* Teste si une chaîne commence par le préfixe indiqué.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `prefix` : préfixe emprunté à rechercher (emprunté, non consommé ni modifié en
+     place).
+
+   Retourne un booléen ; les arguments empruntés restent inchangés. *)
+fun starts_with (text : borrow string, prefix : borrow string) : bool =
+    val prefixSize = string_length (prefix)
+    in
+        if prefixSize > string_length (text) then
+            false
+        else
+            matches_at (text, prefix, 0, 0, prefixSize)
+    end
+
+(* Teste si une chaîne se termine par le suffixe indiqué.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `suffix` : suffixe emprunté à rechercher (emprunté, non consommé ni modifié en
+     place).
+
+   Retourne un booléen ; les arguments empruntés restent inchangés. *)
+fun ends_with (text : borrow string, suffix : borrow string) : bool =
+    val textSize = string_length (text)
+    val suffixSize = string_length (suffix)
+    in
+        if suffixSize > textSize then
+            false
+        else
+            matches_at (text, suffix, textSize - suffixSize, 0, suffixSize)
+    end
+
+(* Compare le motif à un candidat, en sautant les octets qui ne peuvent pas le
+   contenir.
+   - `text` : chaîne source empruntée, indexée par octet.
+   - `needle` : sous-chaîne recherchée, empruntée, d’au moins deux octets.
+   - `needleSize` : longueur en octets de la sous-chaîne recherchée.
+   - `origin` : premier index candidat, à partir de zéro.
+   - `last` : dernier index candidat où le motif tient entièrement.
+   - `firstByte` : premier octet du motif.
+
+   Retourne l’index trouvé en octets, ou `-1` en l’absence de correspondance.
+   `string_find_char_from` descend sur `memchr` : la boucle saute directement au
+   prochain octet égal au premier octet du motif au lieu d’essayer chaque
+   position. Le reste est comparé par `matches_at` à partir de l’index 1,
+   puisque l’octet 0 vient d’être vérifié. La récursion est terminale, donc la
+   profondeur de pile ne dépend pas de la taille du texte. *)
+fun internal_index_of_from (
+    text : &string,
+    needle : &string,
+    needleSize : int,
+    origin : int,
+    last : int,
+    firstByte : int
+) : int =
+    val candidate = string_find_char_from (text, origin, firstByte)
+    in
+        if candidate < 0 then
+            -1
+        else if candidate > last then
+            -1
+        else if matches_at (text, needle, candidate, 1, needleSize) then
+            candidate
+        else
+            internal_index_of_from (
+                text,
+                needle,
+                needleSize,
+                candidate + 1,
+                last,
+                firstByte
+            )
+    end
+
+(* Recherche la première occurrence d’une sous-chaîne à partir d’un index.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `needle` : sous-chaîne recherchée, empruntée (emprunté, non consommé ni modifié
+     en place).
+   - `start` : index en octets où reprendre la recherche ou le découpage.
+
+   Retourne l’index trouvé en octets, ou `-1` en l’absence de correspondance.
+   Un motif d’un octet se réduit à la recherche d’octet ; un motif plus long
+   saute d’un candidat au suivant sur son premier octet. La comparaison
+   `first > textSize - needleSize` borne les candidats sans débordement
+   d’`int`. *)
+fun index_of_from (text : borrow string, needle : borrow string, start : int) : int =
+    val textSize = string_length (text)
+    val needleSize = string_length (needle)
+    val first = if start < 0 then 0 else start
+    in
+        if needleSize = 0 then
+            if first <= textSize then first else -1
+        else if first > textSize - needleSize then
+            -1
+        else if needleSize = 1 then
+            string_find_char_from (text, first, string_char_at_unchecked (needle, 0))
+        else
+            internal_index_of_from (
+                text,
+                needle,
+                needleSize,
+                first,
+                textSize - needleSize,
+                string_char_at_unchecked (needle, 0)
+            )
+    end
+
+(* Recherche la première occurrence d’une sous-chaîne.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `needle` : sous-chaîne recherchée, empruntée (emprunté, non consommé ni modifié
+     en place).
+
+   Retourne l’index trouvé en octets, ou `-1` en l’absence de correspondance. *)
+fun index_of (text : borrow string, needle : borrow string) : int =
+    index_of_from (text, needle, 0)
+
+(* Recherche une occurrence en remontant depuis un index candidat.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `needle` : sous-chaîne recherchée, empruntée (emprunté, non consommé ni modifié
+     en place).
+   - `start` : index inclusif de début en octets.
+
+   Retourne l’index trouvé en octets, ou `-1` en l’absence de correspondance. *)
+fun last_index_of_from (text : borrow string, needle : borrow string, start : int) : int =
+    if start < 0 then
+        -1
+    else if matches_at (text, needle, start, 0, string_length (needle)) then
+        start
+    else
+        last_index_of_from (text, needle, start - 1)
+
+(* Recherche la dernière occurrence d’une sous-chaîne.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `needle` : sous-chaîne recherchée, empruntée (emprunté, non consommé ni modifié
+     en place).
+
+   Retourne l’index trouvé en octets, ou `-1` en l’absence de correspondance. *)
+fun last_index_of (text : borrow string, needle : borrow string) : int =
+    val textSize = string_length (text)
+    val needleSize = string_length (needle)
+    in
+        if needleSize > textSize then
+            -1
+        else
+            last_index_of_from (text, needle, textSize - needleSize)
+    end
+
+(* Indique si une sous-chaîne apparaît dans une chaîne.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `needle` : sous-chaîne recherchée, empruntée (emprunté, non consommé ni modifié
+     en place).
+
+   Retourne un booléen ; les arguments empruntés restent inchangés. *)
+fun contains (text : borrow string, needle : borrow string) : bool =
+    index_of (text, needle) >= 0
+
+(* Retire les espaces ASCII à gauche à partir d’un index.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `index` : index en octets où reprendre le traitement.
+
+   Retourne une chaîne possédée ; les arguments empruntés restent inchangés. *)
+fun trim_left_from (text : borrow string, index : int) : string =
+    val size = string_length (text)
+    in
+        if index >= size then
+            ""
+        else if char.is_space_code (string_char_at_unchecked (text, index)) then
+            trim_left_from (text, index + 1)
+        else
+            string_slice (text, index, size)
+    end
+
+(* Retire les espaces ASCII au début de la chaîne.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+
+   Retourne une chaîne possédée ; les arguments empruntés restent inchangés. *)
+fun trim_left (text : borrow string) : string = trim_left_from (text, 0)
+
+(* Calcule la fin exclusive après retrait des espaces ASCII à droite.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `index` : index du dernier octet candidat.
+
+   Retourne un entier ; les arguments empruntés restent inchangés. *)
+fun trim_right_end (text : borrow string, index : int) : int =
+    if index < 0 then
+        0
+    else if char.is_space_code (string_char_at_unchecked (text, index)) then
+        trim_right_end (text, index - 1)
+    else
+        index + 1
+
+(* Retire les espaces ASCII à la fin de la chaîne.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+
+   Retourne une chaîne possédée ; les arguments empruntés restent inchangés. *)
+fun trim_right (text : borrow string) : string =
+    string_slice (text, 0, trim_right_end (text, string_length (text) - 1))
+
+(* Retire les espaces ASCII aux deux extrémités de la chaîne.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+
+   Retourne une chaîne possédée ; les arguments empruntés restent inchangés. *)
+fun trim (text : borrow string) : string =
+    val right = trim_right (text) in trim_left (borrow right) end
+
+(* Calcule la taille en octets du préfixe suivi des copies à venir.
+   - `text` : chaîne répétée, empruntée.
+   - `count` : nombre de copies à ajouter ; une valeur non positive n’ajoute rien.
+   - `acc` : préfixe possédé dont la longueur entre dans le total.
+
+   Retourne la somme en `int64`, pour refuser un résultat plus grand qu’un `int`
+   avant d’allouer le buffer. *)
+fun repeat_total (text : borrow string, count : int, acc : borrow string) : int64 =
+    val size = int_to_int64 (string_length (text))
+    val copies =
+        if count <= 0 then int_to_int64 (0) else int_to_int64 (count)
+    in
+        int_to_int64 (string_length (acc)) + size * copies
+    end
+
+(* Écrit `count` copies de `text` une par une.
+   - `text` : chaîne répétée, empruntée.
+   - `count` : nombre de copies restantes à écrire.
+   - `limit` : taille totale du buffer, borne exclusive des écritures.
+   - `offset` : prochain octet à écrire.
+   - `target` : buffer emprunté, muté en place.
+
+   Retourne le décalage après la dernière copie. Réservé aux petits `count` :
+   chaque copie est un appel, donc le coût est linéaire en `count`. *)
+fun internal_write_each
+        (text : borrow string, count : int, limit : int, offset : int,
+         target : borrow int8 array) : int =
+    if count <= 0 then
+        offset
+    else
+        val next = byte_array.write_string (target, offset, limit, text)
+        in internal_write_each (text, count - 1, limit, next, target)
+        end
+
+(* Double un motif possédé jusqu’à `limit` octets.
+   - `pattern` : motif possédé, consommé par le doublement.
+   - `size` : longueur en octets de `pattern`.
+   - `limit` : taille visée en octets, au plus 65536.
+
+   Retourne un motif possédé dont la longueur est un multiple de celle du motif
+   de départ et ne dépasse pas `limit`, sauf si le motif de départ est déjà plus
+   long. Chaque étape copie une fois le motif courant ; le nombre d’étapes est
+   logarithmique, donc le coût total reste linéaire en octets. *)
+fun internal_grow_pattern (pattern : string, size : int, limit : int) : string =
+    if size >= limit then
+        pattern
+    else if size * 2 <= limit then
+        val half = copy (borrow pattern)
+        val next = pattern ^ half
+        in
+            internal_grow_pattern (next, size * 2, limit)
+        end
+    else
+        pattern
+
+(* Construit un motif possédé de `limit` octets au plus en répétant `text`.
+   - `text` : motif de base emprunté.
+   - `limit` : taille visée en octets.
+
+   Retourne un motif possédé, multiple de `text`, au plus long possible sans
+   dépasser `limit` ; un `text` déjà plus long est rendu tel quel. *)
+fun internal_repeat_pattern (text : borrow string, limit : int) : string =
+    val base = copy (text)
+    val size = string_length (borrow base)
+    in
+        internal_grow_pattern (base, size, limit)
+    end
+
+(* Écrit `remaining` octets en répétant `pattern`.
+   - `pattern` : motif emprunté, non vide.
+   - `remaining` : nombre d’octets restants à écrire.
+   - `limit` : taille totale du buffer, borne exclusive des écritures.
+   - `offset` : prochain octet à écrire.
+   - `target` : buffer emprunté, muté en place.
+
+   Retourne le décalage après la dernière copie. Les copies complètes sont
+   écrites par `write_string`, donc une répétition de plusieurs centaines de
+   milliers d’octets ne fait que quelques appels, et la queue est écrite une
+   seule fois par une tranche. *)
+fun internal_write_copies
+        (pattern : borrow string, remaining : int, limit : int, offset : int,
+         target : borrow int8 array) : int =
+    val size = string_length (pattern)
+    in
+        if remaining <= 0 then
+            offset
+        else if size <= 0 then
+            offset
+        else if remaining >= size then
+            internal_write_copies (
+                pattern,
+                remaining - size,
+                limit,
+                byte_array.write_string (target, offset, limit, pattern),
+                target
+            )
+        else
+            val tail = string_slice (pattern, 0, remaining)
+            in byte_array.write_string (target, offset, limit, borrow tail)
+            end
+    end
+
+(* Écrit `count` copies de `text` dans le buffer à partir de `offset`.
+   - `text` : chaîne répétée, empruntée.
+   - `count` : nombre de copies restantes à écrire.
+   - `limit` : taille totale du buffer, borne exclusive des écritures.
+   - `offset` : prochain octet à écrire.
+   - `target` : buffer emprunté, muté en place.
+
+   Retourne le décalage après la dernière copie. Jusqu’à 256 copies, chaque
+   copie est écrite directement ; au-delà, un motif est doublé jusqu’à 65536
+   octets puis recopié en quelques appels, ce qui évite un appel par octet quand
+   `text` est court et `count` grand (remplissage d’un padding, par exemple). *)
+fun repeat_fill
+        (text : borrow string, count : int, limit : int, offset : int,
+         target : borrow int8 array) : int =
+    val size = string_length (text)
+    in
+        if count <= 0 then
+            offset
+        else if size <= 0 then
+            offset
+        else
+            val copies = int_to_int64 (count) * int_to_int64 (size)
+            val room = int_to_int64 (limit - offset)
+            val remaining = int64_to_int (
+                if copies <= room then copies else room
+            )
+            in
+                if remaining <= 0 then
+                    offset
+                else if count <= 256 then
+                    (* Few calls: one `write_string` per copy is cheaper than
+                       growing a pattern, and keeps the allocation count of a
+                       small `repeat` unchanged. *)
+                    internal_write_each (text, count, limit, offset, target)
+                else
+                    val patternLimit =
+                        if remaining < 65536 then remaining else 65536
+                    val pattern = internal_repeat_pattern (text, patternLimit)
+                    in
+                        internal_write_copies (
+                            borrow pattern,
+                            remaining,
+                            limit,
+                            offset,
+                            target
+                        )
+                    end
+            end
+    end
+
+(* Ajoute plusieurs copies d’une chaîne à un accumulateur.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `count` : nombre de répétitions à effectuer ; une valeur non positive ne répète
+     rien.
+   - `acc` : chaîne possédée servant d’accumulateur.
+
+   Retourne une chaîne possédée ; les arguments empruntés restent inchangés. Le
+   buffer de sortie est alloué une seule fois, donc le coût mémoire reste linéaire
+   même à l’intérieur d’un `arena`. *)
+fun repeat_from (text : borrow string, count : int, acc : string) : string =
+    val total = int64_to_int (repeat_total (text, count, borrow acc))
+    val target : int8 array = array.make_uninit (total)
+    val offset = byte_array.write_string (borrow target, 0, total, borrow acc)
+    val _ = repeat_fill (text, count, total, offset, borrow target)
+    in
+        byte_array.to_string (target)
+    end
+
+(* Répète une chaîne un nombre donné de fois.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `count` : nombre de répétitions à effectuer ; une valeur non positive ne répète
+     rien.
+
+   Retourne une chaîne possédée ; les arguments empruntés restent inchangés. *)
+fun repeat (text : borrow string, count : int) : string = repeat_from (text, count, "")
+
+(* Calcule la taille totale des valeurs jointes, hors accumulateur.
+   - `separator` : séparateur emprunté, compté entre deux valeurs.
+   - `values` : liste empruntée, non consommée.
+   - `first` : indique si l’élément courant est le premier, donc sans séparateur.
+   - `acc` : longueur déjà comptée.
+
+   Retourne la longueur en octets en `int64` ; les valeurs et le séparateur restent
+   empruntés. *)
+fun join_length_from
+        (separator : borrow string, values : borrow string list,
+         first : bool, acc : int64) : int64 =
+    case values of
+        Nil => acc
+      | Cons (value, rest) =>
+            val gap =
+                if first then
+                    int_to_int64 (0)
+                else
+                    int_to_int64 (string_length (separator))
+            val next = acc + gap + int_to_int64 (string_length (value))
+            in
+                join_length_from (separator, rest, false, next)
+            end
+
+(* Écrit un séparateur puis une valeur dans le buffer, à partir d’`offset`.
+   - `separator` : séparateur emprunté, écrit avant chaque valeur sauf la première.
+   - `values` : liste possédée, consommée pendant le parcours.
+   - `first` : indique si l’élément courant est le premier, donc sans séparateur.
+   - `limit` : taille totale du buffer, borne exclusive des écritures.
+   - `offset` : prochain octet à écrire.
+   - `target` : buffer emprunté, muté en place.
+
+   Retourne le décalage après la dernière valeur. *)
+fun join_fill_from
+        (separator : borrow string, values : string list, first : bool,
+         limit : int, offset : int, target : borrow int8 array) : int =
+    case values of
+        Nil => offset
+      | Cons (value, rest) =>
+            val offset =
+                if first then
+                    offset
+                else
+                    byte_array.write_string (target, offset, limit, separator)
+            val next =
+                byte_array.write_string (target, offset, limit, borrow value)
+            in
+                join_fill_from (separator, rest, false, limit, next, target)
+            end
+
+(* Assemble une liste de chaînes avec un séparateur et un accumulateur.
+   - `separator` : séparateur emprunté (emprunté, non consommé ni modifié en place).
+   - `values` : liste possédée, consommée pendant le parcours.
+   - `first` : indique si l’élément courant est le premier.
+   - `acc` : chaîne possédée servant d’accumulateur.
+
+   Retourne une chaîne possédée ; la liste est consommée et l’accumulateur est rendu
+   complété. La taille totale est calculée avant l’allocation, puis les morceaux
+   sont copiés dans un unique buffer : le coût mémoire reste linéaire même à
+   l’intérieur d’un `arena`. *)
+fun join_from (
+    separator : borrow string,
+    values : string list,
+    first : bool,
+    acc : string
+) : string =
+    val inner =
+        join_length_from (separator, borrow values, first, int_to_int64 (0))
+    val total =
+        int64_to_int (
+            if first then
+                inner
+            else
+                int_to_int64 (string_length (borrow acc)) + inner)
+    val target : int8 array = array.make_uninit (total)
+    val offset =
+        if first then
+            0
+        else
+            byte_array.write_string (borrow target, 0, total, borrow acc)
+    val _ =
+        join_fill_from (separator, values, first, total, offset, borrow target)
+    in
+        byte_array.to_string (target)
+    end
+
+(* Assemble les chaînes d’une liste en insérant un séparateur.
+   - `values` : liste possédée, consommée pendant le parcours.
+   - `separator` : séparateur possédé, consommé par l’appel.
+
+   Retourne une chaîne possédée après consommation de la liste et du séparateur
+   d’entrée. *)
+fun join (values : string list, separator : string) : string =
+    join_from (borrow separator, values, true, "")
+
+(* Inverse une liste en déplaçant ses cellules.
+   - `values` : liste consommée pour le parcours.
+   - `acc` : cellules déjà empilées, dans l’ordre inverse.
+
+   Délègue à `list.reverse_into` : `yack/list` n’importe rien, donc cet import
+   ne crée pas de cycle. Il décale d’une ligne le reste du fichier, donc les
+   références `# at` de `lib/yack/src/string.yack` dans `test/ssa/loans.ssa`
+   suivent ce décalage. Retourne la liste en ordre inverse ; la boucle est
+   terminale et les cellules sont réutilisées. *)
+fun reverse_list_into (values : 'a list, acc : 'a list) : 'a list =
+    list.reverse_into (values, acc)
+
+(* Inverse une liste en déplaçant ses cellules.
+   - `values` : liste consommée ; ses éléments sont déplacés, sans duplication, dans
+     la liste rendue. *)
+fun reverse_list (values : 'a list) : 'a list = list.reverse (values)
+
+(* Accumule à rebours les tranches d’un découpage sur chaque octet séparateur.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `separator` : code d’octet séparateur.
+   - `start` : index en octets où reprendre la recherche ou le découpage.
+   - `size` : borne exclusive de la tranche en octets.
+   - `acc` : tranches possédées déjà découpées, dans l’ordre inverse.
+
+   Retourne les tranches possédées en ordre inverse ; les arguments empruntés
+   restent inchangés. La boucle est terminale, donc la profondeur de pile ne dépend
+   pas du nombre de séparateurs. *)
+fun split_into
+        (text : &string, separator : int, start : int, size : int,
+         acc : string list) : string list =
+    val found = string_find_char_from (text, start, separator)
+    in
+        if found < 0 then
+            string_slice (text, start, size) :: acc
+        else
+            split_into (
+                text,
+                separator,
+                found + 1,
+                size,
+                string_slice (text, start, found) :: acc
+            )
+    end
+
+(* Découpe une chaîne à partir d’un index sur chaque octet séparateur.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `separator` : séparateur emprunté.
+   - `start` : index en octets où reprendre la recherche ou le découpage.
+   - `size` : borne exclusive de la tranche en octets.
+
+   Retourne une liste possédée ; les arguments empruntés restent inchangés et les
+   tranches sont copiées. Les tranches sont accumulées à rebours puis la liste est
+   inversée une seule fois. *)
+fun split_from (text : borrow string, separator : int, start : int, size : int) : string list =
+    reverse_list (split_into (text, separator, start, size, []))
+
+(* Découpe une chaîne à chaque occurrence d’un octet séparateur.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `separator` : code d’octet séparateur.
+
+   Retourne une liste possédée ; les arguments empruntés restent inchangés et les
+   tranches sont copiées. *)
+fun split (text : borrow string, separator : int) : string list =
+    split_from (text, separator, 0, string_length (text))
+
+(* Accumule à rebours les tranches d’un découpage sur une sous-chaîne.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `separator` : séparateur emprunté (emprunté, non consommé ni modifié en place).
+   - `start` : index en octets où reprendre la recherche ou le découpage.
+   - `size` : borne exclusive de la tranche en octets.
+   - `acc` : tranches possédées déjà découpées, dans l’ordre inverse.
+
+   Retourne les tranches possédées en ordre inverse ; les arguments empruntés
+   restent inchangés. La boucle est terminale, donc la profondeur de pile ne dépend
+   pas du nombre de séparateurs. *)
+fun split_on_into (
+    text : &string,
+    separator : &string,
+    start : int,
+    size : int,
+    acc : string list
+) : string list =
+    val found = index_of_from (text, separator, start)
+    val separatorSize = string_length (separator)
+    in
+        if found < 0 then
+            string_slice (text, start, size) :: acc
+        else
+            split_on_into (
+                text,
+                separator,
+                found + separatorSize,
+                size,
+                string_slice (text, start, found) :: acc
+            )
+    end
+
+(* Découpe une chaîne sur une sous-chaîne à partir d’un index.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `separator` : séparateur emprunté (emprunté, non consommé ni modifié en place).
+   - `start` : index en octets où reprendre la recherche ou le découpage.
+   - `size` : borne exclusive de la tranche en octets.
+
+   Retourne une liste possédée ; les arguments empruntés restent inchangés et les
+   tranches sont copiées. Les tranches sont accumulées à rebours puis la liste est
+   inversée une seule fois. *)
+fun split_on_from (
+    text : borrow string,
+    separator : borrow string,
+    start : int,
+    size : int
+) : string list =
+    reverse_list (split_on_into (text, separator, start, size, []))
+
+(* Découpe une chaîne sur toutes les occurrences d’une sous-chaîne.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `separator` : séparateur emprunté (emprunté, non consommé ni modifié en place).
+
+   Retourne une liste possédée ; les arguments empruntés restent inchangés et les
+   tranches sont copiées. *)
+fun split_on (text : borrow string, separator : borrow string) : string list =
+    if string_length (separator) = 0 then
+        [copy (text)]
+    else
+        split_on_from (text, separator, 0, string_length (text))
+
+(* Retire un octet retour chariot (`CR`) final d’une ligne.
+   - `line` : chaîne possédée, consommée pendant le traitement.
+
+   Retourne une chaîne possédée sans le `CR` final éventuel ; une ligne qui ne finit
+   pas par `CR` est rendue telle quelle, sans copie, et seule la suppression du `CR`
+   alloue une tranche. *)
+fun strip_cr (line : string) : string =
+    val size = string_length (&line)
+    in
+        if size > 0 then
+            if string_char_at_unchecked (&line, size - 1) = 13 then
+                string_slice (&line, 0, size - 1)
+            else
+                line
+        else
+            line
+    end
+
+(* Accumule à rebours les lignes d’une liste dont le `CR` final est retiré.
+   - `values` : liste possédée, consommée pendant le parcours.
+   - `acc` : lignes déjà traitées, dans l’ordre inverse.
+
+   Retourne les lignes en ordre inverse ; la boucle est terminale. *)
+fun strip_cr_into (values : string list, acc : string list) : string list =
+    case values of
+        Nil => acc
+      | Cons (value, rest) => strip_cr_into (rest, strip_cr (value) :: acc)
+
+(* Retire un éventuel `CR` final de chaque chaîne d’une liste.
+   - `values` : liste possédée, consommée pendant le parcours.
+
+   Retourne une liste possédée ; les arguments empruntés restent inchangés et les
+   tranches sont copiées. Les lignes sont accumulées à rebours puis la liste est
+   inversée une seule fois. *)
+fun strip_cr_all (values : string list) : string list =
+    reverse_list (strip_cr_into (values, []))
+
+(* Découpe le texte sur `LF` et retire les `CR` finaux des lignes.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+
+   Retourne une liste possédée ; les arguments empruntés restent inchangés et les
+   tranches sont copiées. *)
+fun lines (text : borrow string) : string list = strip_cr_all (split (text, 10))
+
+(* Convertit en majuscules ASCII les octets `[index, size)` d’un buffer.
+   - `values` : buffer possédé, consommé puis rendu après mutation.
+   - `text` : chaîne source empruntée, lue pour les codes d’octet.
+   - `table` : table d’octets empruntée, indexée par `code - 97`.
+   - `index` : index en octets où reprendre le traitement.
+   - `size` : borne exclusive de la tranche en octets.
+
+   Retourne le buffer muté en place ; seuls les octets des lettres ASCII changent.
+   La boucle est terminale. *)
+fun to_upper_into
+        (values : int8 array, text : &string, table : &int8 array,
+         index : int, size : int) : int8 array =
+    if index >= size then
+        values
+    else
+        val code = string_char_at_unchecked (text, index)
+        in
+            if char.is_lower_code (code) then
+                to_upper_into (
+                    byte_array.set (values, index, array.get (table, code - 97)),
+                    text,
+                    table,
+                    index + 1,
+                    size
+                )
+            else
+                to_upper_into (values, text, table, index + 1, size)
+        end
+
+(* Convertit les octets restants en majuscules ASCII et les écrit dans un buffer.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `index` : index en octets où reprendre le traitement.
+   - `size` : borne exclusive de la tranche en octets.
+
+   Retourne une chaîne possédée ; les arguments empruntés restent inchangés. Les
+   octets sont copiés une seule fois, puis mutés en place avant la conversion. *)
+fun to_upper_from (text : &string, index : int, size : int) : string =
+    val values : int8 array = byte_array.from_string (text)
+    val table : int8 array = byte_array.from_string (&"ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+    val values = to_upper_into (values, text, &table, index, size)
+    val _ = array.free (table)
+    in
+        byte_array.to_string (values)
+    end
+
+(* Convertit les lettres ASCII de toute la chaîne en majuscules.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+
+   Retourne une nouvelle chaîne possédée ; seuls les octets ASCII correspondants sont
+   convertis. *)
+fun to_upper (text : borrow string) : string =
+    to_upper_from (text, 0, string_length (text))
+
+(* Convertit en minuscules ASCII les octets `[index, size)` d’un buffer.
+   - `values` : buffer possédé, consommé puis rendu après mutation.
+   - `text` : chaîne source empruntée, lue pour les codes d’octet.
+   - `table` : table d’octets empruntée, indexée par `code - 65`.
+   - `index` : index en octets où reprendre le traitement.
+   - `size` : borne exclusive de la tranche en octets.
+
+   Retourne le buffer muté en place ; seuls les octets des lettres ASCII changent.
+   La boucle est terminale. *)
+fun to_lower_into
+        (values : int8 array, text : &string, table : &int8 array,
+         index : int, size : int) : int8 array =
+    if index >= size then
+        values
+    else
+        val code = string_char_at_unchecked (text, index)
+        in
+            if char.is_upper_code (code) then
+                to_lower_into (
+                    byte_array.set (values, index, array.get (table, code - 65)),
+                    text,
+                    table,
+                    index + 1,
+                    size
+                )
+            else
+                to_lower_into (values, text, table, index + 1, size)
+        end
+
+(* Convertit les octets restants en minuscules ASCII et les écrit dans un buffer.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `index` : index en octets où reprendre le traitement.
+   - `size` : borne exclusive de la tranche en octets.
+
+   Retourne une chaîne possédée ; les arguments empruntés restent inchangés. Les
+   octets sont copiés une seule fois, puis mutés en place avant la conversion. *)
+fun to_lower_from (text : &string, index : int, size : int) : string =
+    val values : int8 array = byte_array.from_string (text)
+    val table : int8 array = byte_array.from_string (&"abcdefghijklmnopqrstuvwxyz")
+    val values = to_lower_into (values, text, &table, index, size)
+    val _ = array.free (table)
+    in
+        byte_array.to_string (values)
+    end
+
+(* Convertit les lettres ASCII de toute la chaîne en minuscules.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+
+   Retourne une nouvelle chaîne possédée ; seuls les octets ASCII correspondants sont
+   convertis. *)
+fun to_lower (text : borrow string) : string =
+    to_lower_from (text, 0, string_length (text))
+
+(* Inverse en place les octets d’un buffer entre deux indices inclusifs.
+   - `values` : buffer possédé, consommé puis rendu après mutation.
+   - `first` : premier index de la plage à inverser.
+   - `last` : dernier index de la plage à inverser.
+
+   Retourne le buffer muté en place ; la boucle est terminale. *)
+fun reverse_into (values : int8 array, first : int, last : int) : int8 array =
+    if first >= last then
+        values
+    else
+        val left = array.get (&values, first)
+        val right = array.get (&values, last)
+        val values = byte_array.set (values, first, right)
+        val values = byte_array.set (values, last, left)
+        in
+            reverse_into (values, first + 1, last - 1)
+        end
+
+(* Construit à rebours une chaîne dans un buffer.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `index` : index du dernier octet à inverser.
+
+   Retourne une chaîne possédée ; les arguments empruntés restent inchangés. Les
+   octets sont copiés une seule fois, puis échangés deux à deux en place. *)
+fun reverse_from (text : &string, index : int) : string =
+    val values : int8 array = byte_array.from_string (text)
+    val values = reverse_into (values, 0, index)
+    in
+        byte_array.to_string (values)
+    end
+
+(* Inverse l’ordre des octets de la chaîne.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+
+   Retourne une chaîne possédée dont l’ordre des octets est inversé, sans
+   regroupement des points de code UTF-8. *)
+fun reverse (text : borrow string) : string =
+    reverse_from (text, string_length (text) - 1)
+
+(* Calcule la taille du résultat de `replace_from` à partir d’une occurrence.
+   - `text` : chaîne source empruntée.
+   - `needle` : sous-chaîne recherchée, empruntée.
+   - `found` : première occurrence restante, ou `-1`.
+   - `start` : index en octets où reprendre le découpage.
+   - `size` : borne exclusive de la tranche en octets.
+   - `fromSize` : longueur en octets de la sous-chaîne recherchée.
+   - `toSize` : longueur en octets du remplacement.
+   - `acc` : taille déjà comptée.
+
+   Retourne la taille en octets du résultat, en `int64` pour refuser un
+   dépassement d’`int` avant d’allouer. *)
+fun internal_replace_total
+        (text : borrow string,
+         needle : borrow string,
+         found : int,
+         start : int,
+         size : int,
+         fromSize : int,
+         toSize : int,
+         acc : int64) : int64 =
+    if found < 0 then
+        acc + int_to_int64 (size - start)
+    else
+        internal_replace_total (
+            text,
+            needle,
+            index_of_from (text, needle, found + fromSize),
+            found + fromSize,
+            size,
+            fromSize,
+            toSize,
+            acc + int_to_int64 (found - start) + int_to_int64 (toSize)
+        )
+
+(* Écrit le résultat de `replace_from` à partir d’une occurrence.
+   - `text` : chaîne source empruntée.
+   - `needle` : sous-chaîne recherchée, empruntée.
+   - `replacement` : sous-chaîne de remplacement, empruntée.
+   - `found` : première occurrence restante, ou `-1`.
+   - `start` : index en octets où reprendre le découpage.
+   - `size` : borne exclusive de la tranche en octets.
+   - `fromSize` : longueur en octets de la sous-chaîne recherchée.
+   - `limit` : taille totale du buffer, borne exclusive des écritures.
+   - `offset` : prochain octet à écrire.
+   - `target` : buffer emprunté, muté en place.
+
+   Retourne le décalage après le dernier octet écrit. Le remplacement est
+   recopié depuis la source empruntée, sans copie intermédiaire, et une tranche
+   vide n’est pas allouée. *)
+fun internal_replace_fill
+        (text : borrow string,
+         needle : borrow string,
+         replacement : borrow string,
+         found : int,
+         start : int,
+         size : int,
+         fromSize : int,
+         limit : int,
+         offset : int,
+         target : borrow int8 array) : int =
+    if found < 0 then
+        if start < size then
+            val piece = string_slice (text, start, size)
+            in byte_array.write_string (target, offset, limit, borrow piece) end
+        else
+            offset
+    else
+        val offset =
+            if found > start then
+                val piece = string_slice (text, start, found)
+                in byte_array.write_string (target, offset, limit, borrow piece) end
+            else
+                offset
+        val offset =
+            byte_array.write_string (target, offset, limit, replacement)
+        in
+            internal_replace_fill (
+                text,
+                needle,
+                replacement,
+                index_of_from (text, needle, found + fromSize),
+                found + fromSize,
+                size,
+                fromSize,
+                limit,
+                offset,
+                target
+            )
+        end
+
+(* Remplace les occurrences suivantes d’une sous-chaîne et construit le résultat.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `needle` : sous-chaîne recherchée, empruntée (emprunté, non consommé ni modifié
+     en place).
+   - `replacement` : sous-chaîne de remplacement, empruntée (emprunté, non consommé
+     ni modifié en place).
+   - `start` : index en octets où reprendre la recherche ou le découpage.
+   - `size` : borne exclusive de la tranche en octets.
+   - `fromSize` : longueur en octets de la sous-chaîne recherchée.
+   - `acc` : chaîne possédée servant d’accumulateur.
+
+   Retourne une chaîne possédée construite sans modifier les sources empruntées ; un
+   motif vide est ignoré par `replace`. Le buffer de sortie est dimensionné en une
+   passe puis rempli en une seconde, donc le résultat n’est jamais réalloué et reste
+   linéaire en temps et en mémoire. *)
+fun replace_from (
+    text : borrow string,
+    needle : borrow string,
+    replacement : borrow string,
+    start : int,
+    size : int,
+    fromSize : int,
+    acc : string
+) : string =
+    val found = index_of_from (text, needle, start)
+    in
+        if found < 0 then
+            acc ^ string_slice (text, start, size)
+        else
+            val suffix = internal_replace_total (
+                text,
+                needle,
+                found,
+                start,
+                size,
+                fromSize,
+                string_length (replacement),
+                0
+            )
+            val total = int64_to_int (
+                int_to_int64 (string_length (borrow acc)) + suffix
+            )
+            val target : int8 array = array.make_uninit (total)
+            val offset = byte_array.write_string (borrow target, 0, total, borrow acc)
+            val _ = internal_replace_fill (
+                text,
+                needle,
+                replacement,
+                found,
+                start,
+                size,
+                fromSize,
+                total,
+                offset,
+                borrow target
+            )
+            in
+                byte_array.to_string (target)
+            end
+    end
+
+(* Remplace toutes les occurrences non chevauchantes d’une sous-chaîne.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `needle` : sous-chaîne recherchée, empruntée (emprunté, non consommé ni modifié
+     en place).
+   - `replacement` : sous-chaîne de remplacement, empruntée (emprunté, non consommé
+     ni modifié en place).
+
+   Retourne une chaîne possédée construite sans modifier les sources empruntées ; un
+   motif vide est ignoré par `replace`. *)
+fun replace (text : borrow string, needle : borrow string, replacement : borrow string) : string =
+    if string_length (needle) = 0 then
+        copy (text)
+    else
+        replace_from (
+            text,
+            needle,
+            replacement,
+            0,
+            string_length (text),
+            string_length (needle),
+            ""
+        )
+
+(* Compte les occurrences non chevauchantes restantes d’une sous-chaîne.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `needle` : sous-chaîne recherchée, empruntée (emprunté, non consommé ni modifié
+     en place).
+   - `start` : index inclusif de début en octets.
+   - `needleSize` : longueur en octets de la sous-chaîne recherchée.
+   - `acc` : nombre d’occurrences déjà comptées.
+
+   Retourne un entier ; les arguments empruntés restent inchangés. *)
+fun count_from (
+    text : borrow string,
+    needle : borrow string,
+    start : int,
+    needleSize : int,
+    acc : int
+) : int =
+    val found = index_of_from (text, needle, start)
+    in
+        if found < 0 then
+            acc
+        else
+            count_from (text, needle, found + needleSize, needleSize, acc + 1)
+    end
+
+(* Compte les occurrences non chevauchantes d’une sous-chaîne.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `needle` : sous-chaîne recherchée, empruntée (emprunté, non consommé ni modifié
+     en place).
+
+   Retourne le nombre d’occurrences non chevauchantes ; une sous-chaîne vide donne
+   zéro. *)
+fun count (text : borrow string, needle : borrow string) : int =
+    if string_length (needle) = 0 then
+        0
+    else
+        count_from (text, needle, 0, string_length (needle), 0)
+
+(* Complète à gauche jusqu’à une largeur en octets avec le code fourni.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `width` : largeur minimale visée en octets.
+   - `fill` : code d’octet utilisé pour le remplissage.
+
+   Retourne une chaîne possédée ; les arguments empruntés restent inchangés. *)
+fun pad_left (text : borrow string, width : int, fill : int) : string =
+    val size = string_length (text)
+    val missing = width - size
+    in
+        if missing <= 0 then
+            copy (text)
+        else
+            val total = size + missing
+            val target : int8 array = array.make_uninit (total)
+            val fillText = string_of_char (fill)
+            val offset = repeat_fill (
+                borrow fillText,
+                missing,
+                total,
+                0,
+                borrow target
+            )
+            val _ = byte_array.write_string (borrow target, offset, total, text)
+            in
+                byte_array.to_string (target)
+            end
+    end
+
+(* Complète à droite jusqu’à une largeur en octets avec le code fourni.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `width` : largeur minimale visée en octets.
+   - `fill` : code d’octet utilisé pour le remplissage.
+
+   Retourne une chaîne possédée ; les arguments empruntés restent inchangés. *)
+fun pad_right (text : borrow string, width : int, fill : int) : string =
+    val size = string_length (text)
+    val missing = width - size
+    in
+        if missing <= 0 then
+            copy (text)
+        else
+            val total = size + missing
+            val target : int8 array = array.make_uninit (total)
+            val offset = byte_array.write_string (borrow target, 0, total, text)
+            val fillText = string_of_char (fill)
+            val _ = repeat_fill (
+                borrow fillText,
+                missing,
+                total,
+                offset,
+                borrow target
+            )
+            in
+                byte_array.to_string (target)
+            end
+    end
+
+(* Utilitaires UTF-8 minimaux pour l'affichage : longueur en points de code et
+   découpe sur des frontières de points de code. Les caractères larges
+   (CJK, emoji) comptent pour 1, ce qui suffit au TUI ASCII/box-drawing. *)
+
+(* Compte les octets de tête UTF-8 rencontrés à partir d’un index.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `index` : index courant en octets.
+   - `size` : borne exclusive de la tranche en octets.
+   - `count` : nombre de points de code déjà comptés.
+
+   Retourne un entier ; les arguments empruntés restent inchangés. *)
+fun utf8_length_from
+        (text : borrow string, index : int, size : int, count : int) : int =
+    if index >= size then count
+    else
+        val code = string_char_at_unchecked (text, index)
+        in
+            if code >= 128 then
+                if code < 192 then
+                    utf8_length_from (text, index + 1, size, count)
+                else utf8_length_from (text, index + 1, size, count + 1)
+            else utf8_length_from (text, index + 1, size, count + 1)
+        end
+
+(* Compte les points de code UTF-8 selon leurs octets de tête.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+
+   Retourne un entier ; les arguments empruntés restent inchangés. *)
+fun utf8_length (text : borrow string) : int =
+    utf8_length_from (text, 0, string_length (text), 0)
+
+(* Convertit un rang de point de code en décalage en octets.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `index` : index courant en octets.
+   - `size` : borne exclusive de la tranche en octets.
+   - `count` : nombre de points de code déjà comptés.
+   - `target` : rang cible en points de code.
+
+   Retourne un entier ; les arguments empruntés restent inchangés. *)
+fun utf8_offset_from
+        (text : borrow string, index : int, size : int,
+         count : int, target : int) : int =
+    if index >= size then index
+    else if count >= target then index
+    else
+        val code = string_char_at_unchecked (text, index)
+        in
+            if code >= 128 then
+                if code < 192 then
+                    utf8_offset_from (text, index + 1, size, count, target)
+                else utf8_offset_from (text, index + 1, size, count + 1, target)
+            else utf8_offset_from (text, index + 1, size, count + 1, target)
+        end
+
+(* Renvoie le décalage en octets correspondant à un rang de point de code.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `target` : rang cible en points de code.
+
+   Retourne un entier ; les arguments empruntés restent inchangés. *)
+fun utf8_offset (text : borrow string, target : int) : int =
+    utf8_offset_from (text, 0, string_length (text), 0, target)
+
+(* Extrait une tranche UTF-8 en utilisant des rangs de points de code.
+   - `text` : chaîne source empruntée, indexée par octet (emprunté, non consommé ni
+     modifié en place).
+   - `start` : index inclusif de début en octets.
+   - `stop` : index exclusif de fin en octets.
+
+   Retourne une chaîne possédée ; les arguments empruntés restent inchangés. *)
+fun utf8_slice
+        (text : borrow string, start : int, stop : int) : string =
+    val first = utf8_offset (text, if start < 0 then 0 else start)
+    val last = utf8_offset (text, if stop < 0 then 0 else stop)
+    in if last <= first then "" else string_slice (text, first, last)
+    end
+
+(* Échappe un texte pour en faire un littéral Yack : `\0`, `\t`, `\n`, `\r`,
+   `\"`, `\\` et `$` devant `{`. Les autres octets, y compris les octets UTF-8
+   non ASCII, sont copiés tels quels.
+   - `text` : chaîne source empruntée, indexée par octet.
+   - `index` : index courant en octets.
+   - `size` : borne exclusive de la source.
+   - `acc` : taille déjà comptée, en `int64`.
+
+   Retourne la taille du littéral (guillemets compris) ; la source reste
+   empruntée. *)
+fun quote_length_from (text : &string, index : int, size : int, acc : int64) : int64 =
+    if index >= size then int_to_int64 (2) + acc
+    else
+        val byte = char_at_unchecked (text, index)
+        val extra =
+            if byte = 0 then 1
+            else if byte = 9 then 1
+            else if byte = 10 then 1
+            else if byte = 13 then 1
+            else if byte = 34 then 1
+            else if byte = 92 then 1
+            else if byte = 36 then
+                if index + 1 < size then
+                    if char_at_unchecked (text, index + 1) = 123 then 1 else 0
+                else 0
+            else 0
+        in
+            quote_length_from (text, index + 1, size, acc + int_to_int64 (1 + extra))
+        end
+
+(* Copie la source dans le buffer, en remplaçant chaque séquence à échapper
+   par son texte d'échappement. Les plages sans échappement sont copiées d'un
+   seul coup, sans allocation par octet.
+   - `text` : chaîne source empruntée, indexée par octet.
+   - `index` : index courant en octets.
+   - `size` : borne exclusive de la source.
+   - `run_start` : début de la plage pas encore copiée.
+   - `offset` : prochain octet à écrire dans le buffer.
+   - `limit` : taille totale du buffer, borne exclusive des écritures.
+   - `target` : buffer emprunté, muté en place.
+
+   Retourne le décalage après la dernière écriture. *)
+fun quote_fill_from
+        (text : &string, index : int, size : int, run_start : int,
+         offset : int, limit : int, target : &int8 array) : int =
+    if index >= size then
+        val tail = slice (text, run_start, size)
+        in byte_array.write_string (target, offset, limit, &tail) end
+    else
+        val byte = char_at_unchecked (text, index)
+        val escape =
+            if byte = 0 then Some ("\\0")
+            else if byte = 9 then Some ("\\t")
+            else if byte = 10 then Some ("\\n")
+            else if byte = 13 then Some ("\\r")
+            else if byte = 34 then Some ("\\\"")
+            else if byte = 92 then Some ("\\\\")
+            else if byte = 36 then
+                if index + 1 < size then
+                    if char_at_unchecked (text, index + 1) = 123 then
+                        Some ("\\$")
+                    else None
+                else None
+            else None
+        in
+            case escape of
+                None => quote_fill_from (
+                    text, index + 1, size, run_start, offset, limit, target)
+              | Some piece =>
+                    val run = slice (text, run_start, index)
+                    val afterRun = byte_array.write_string (
+                        target, offset, limit, &run)
+                    val afterEscape = byte_array.write_string (
+                        target, afterRun, limit, &piece)
+                    in
+                        quote_fill_from (
+                            text, index + 1, size, index + 1,
+                            afterEscape, limit, target)
+                    end
+        end
+
+(* Rend une chaîne entre guillemets, échappée comme un littéral Yack.
+   - `text` : chaîne empruntée, non modifiée.
+
+   Retourne une chaîne possédée de la forme `"texte"` ; l'entrée reste
+   empruntée. La taille est calculée avant l'allocation, puis le contenu est
+   écrit dans un unique buffer : le coût reste linéaire en temps et en
+   mémoire, y compris à l'intérieur d'un `arena`. *)
+fun quote (text : &string) : string =
+    val size = string_length (text)
+    val total = int64_to_int (
+        quote_length_from (text, 0, size, int_to_int64 (0)))
+    val output : int8 array = array.make_uninit (total)
+    val _ = byte_array.write_string (&output, 0, total, &"\"")
+    val offset = quote_fill_from (text, 0, size, 0, 1, total, &output)
+    val _ = byte_array.write_string (&output, offset, total, &"\"")
+    in
+        byte_array.to_string (output)
+    end

@@ -1,0 +1,27 @@
+
+
+
+
+
+
+
+
+
+
+type reply = int * int
+type handler = { run : (borrow string, int) -> reply }
+
+fun respond (text : borrow string, state : int) : reply =
+    (string_length (text), state + 1)
+
+fun loop (h : handler, n : int, state : int) : int =
+    if n <= 0 then state
+    else
+        let val text = int_to_string (n) ^ "abcdefghijklmnopqrstuvwxyz"
+            val run = h.run
+            val (_, next) = run (&text, state)
+        in loop (h, n - 1, next) end
+
+fun main () =
+    let val h : handler = { run = respond }
+    in print_int (loop (h, 2000000, 0)) end

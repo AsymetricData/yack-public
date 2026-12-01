@@ -1,0 +1,19 @@
+
+
+
+fun loop (i : int, total : int) : int =
+    if i = 0 then
+        total
+    else
+        let val name = string_copy (&"bob")
+            val a = "x ${string_copy (&name) ^ "!"} and ${i}"
+            val b = "only ${string_copy (&name) ^ "?"}"
+            val c = "${i} ${int_to_string (i)} ${name}"
+        in
+            loop (
+                i - 1,
+                total + string_length (&a) + string_length (&b) + string_length (&c)
+            )
+        end
+
+fun main () : unit = print_int (loop (1000, 0))

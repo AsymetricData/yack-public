@@ -1,0 +1,19 @@
+
+
+import yack/list
+
+fun side (value : int) : int =
+    let val _ = print_int (value)
+    in value
+    end
+
+fun rebuild (values : int list) : int list =
+    case values of
+        Nil => Nil
+      | Cons ((head, tail)) => Cons ((side (head), tail))
+
+fun main () =
+    let val values = Cons ((1, Cons ((2, Cons ((3, Nil))))))
+        val rebuilt = rebuild (values)
+    in print_int (list.length (&rebuilt))
+    end

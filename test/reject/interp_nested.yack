@@ -1,0 +1,5 @@
+fun main () : unit =
+    let val x = 1
+    in
+        print_string ("a ${"b ${x}"}")
+    end

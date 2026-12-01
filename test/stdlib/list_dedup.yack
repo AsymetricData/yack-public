@@ -1,0 +1,33 @@
+import yack/list
+import yack/string
+
+
+
+
+
+fun ints_from (values : &int list, acc : string list) : string list =
+    case values of
+        [] => list.reverse (acc)
+      | value :: rest => ints_from (rest, int_to_string (value) :: acc)
+
+fun show (label : string, values : int list) : unit =
+    val parts = ints_from (&values, [])
+    val _ = print_string (label ^ " [" ^ string.join (parts, " ") ^ "]")
+    in list.discard_list (values)
+
+
+fun pairs (count : int, acc : int list) : int list =
+    if count <= 0 then acc else pairs (count - 1, (count - 1) / 2 :: acc)
+
+fun main () =
+    val _ = show ("empty", list.dedup_int ([]))
+    val _ = show ("one", list.dedup_int ([7]))
+    val _ = show ("distinct", list.dedup_int ([1, 2, 3]))
+    val _ = show ("runs", list.dedup_int ([1, 1, 2, 2, 2, 3, 3]))
+    val _ = show ("repeat", list.dedup_int ([1, 1, 2, 1, 1]))
+    val _ = show ("extremes", list.dedup_int ([-2147483648, -2147483648, 0, 2147483647, 2147483647]))
+    val big = list.dedup_int (pairs (100000, []))
+    val _ = print_int (list.length (&big))
+    val bigSum = list.dedup_int (pairs (100000, []))
+    in
+        print_int (list.sum_int (&bigSum))

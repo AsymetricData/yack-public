@@ -1,0 +1,30 @@
+
+
+
+
+type handler = @(unit -> unit)
+
+fun mk (s : string) : handler =
+    u => print_string (s)
+
+fun main () =
+    let
+        val xs : handler list =
+            [ mk (string_copy (borrow "a"))
+            , mk (string_copy (borrow "b"))
+            , mk (string_copy (borrow "c"))
+            ]
+    in
+        case xs of
+            Nil => print_int (9)
+          | h1 :: rest1 =>
+                let val _ = h1 (())
+                in
+                    case rest1 of
+                        Nil => print_int (8)
+                      | h2 :: rest2 =>
+                            let val _ = h2 (())
+                            in print_int (0)
+                            end
+                end
+    end

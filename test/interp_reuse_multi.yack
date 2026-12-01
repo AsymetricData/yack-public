@@ -1,0 +1,8 @@
+fun main () : unit =
+    let val name = string_copy (&"bob")
+        val n = 3
+        val a = "${name} has ${n}"
+        val _ = print_string (a)
+    in
+        print_string (name)
+    end

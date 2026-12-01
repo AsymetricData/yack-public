@@ -1,0 +1,17 @@
+(* Un enregistrement générique ne peut pas porter `Linear` (E2002) : le
+   paramètre fantôme est donc porté par un datatype, comme dans
+   `docs/design/plan-phantom-and-nat-types.md` D1. *)
+datatype 'a thread : Linear = Thread of int64
+
+(* Lance `body` dans un nouveau thread et rend son handle Linear.
+   - `body` : fermeture appelée exactement une fois par le thread enfant ;
+     ses captures sont possédées par l'enfant, et son résultat `'a` est rendu
+     par `join`. *)
+fun spawn (body : !(unit -> 'a)) : 'a thread =
+    Thread (sys.thread_spawn_closure (body))
+
+(* Attend la fin du thread, libère son handle et rend le résultat du corps.
+   - `t` : thread rendu par `spawn`, consommé par l'appel. *)
+fun join (t : 'a thread) : 'a =
+    case t of
+        Thread handle => sys.thread_join_value (handle)

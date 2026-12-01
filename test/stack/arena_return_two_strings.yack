@@ -1,0 +1,48 @@
+
+
+
+
+
+
+
+
+import yack/array
+
+type response = {
+    status : int,
+    headers : (string * string) list,
+    body : string
+}
+
+fun dispatch (n : int) : response * int =
+    ({ status = 200, headers = Nil, body = "hel" ^ "lo world" }, n)
+
+fun turn (values : string array, n : int) : string array =
+    let val result =
+            arena
+                val (reply, state) = dispatch (n)
+                val head =
+                    "HTTP/1.1 " ^ int_to_string (reply.status) ^
+                    "\r\nContent-Length: 11\r\n\r\n"
+            in (state, 36, 11, false, head, reply.body)
+            end
+    in case result of
+           (state, _, _, _, head, body) =>
+               let val values = array.set (values, 0, head)
+                   val values = array.set (values, 1, body)
+               in if state = n then values else values
+               end
+    end
+
+fun loop (values : string array, n : int) : string array =
+    if n <= 0 then values
+    else loop (turn (values, n), n - 1)
+
+fun main () =
+    let val values : string array = array_new ()
+        val _ = array_push (values, "start")
+        val _ = array_push (values, "start")
+        val values = loop (values, 1000000)
+    in print_int (string_length (array_get_borrow (values, 0)) -
+                  string_length (array_get_borrow (values, 1)) - 25)
+    end

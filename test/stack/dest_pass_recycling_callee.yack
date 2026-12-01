@@ -1,0 +1,24 @@
+
+
+
+
+
+
+
+
+
+
+
+import yack/list
+
+fun consume (items : int list) : int =
+    list.length (&items)
+
+fun loop (i : int, total : int) : int =
+    if i >= 100000 then total
+    else
+        let val items = Cons ((i, Nil))
+            val step = consume (items)
+        in loop (i + 1, total + step) end
+
+fun main () = print_int (loop (0, 0))

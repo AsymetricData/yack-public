@@ -1,0 +1,29 @@
+
+datatype tree = Leaf | Node of { key : int, left : tree, right : tree }
+
+fun insert (t : tree, key : int) : tree =
+    case t of
+        Leaf => Node ({ key = key, left = Leaf, right = Leaf })
+      | Node ({ key = k, left = l, right = r }) =>
+            if key < k then
+                Node ({ key = k, left = insert (l, key), right = r })
+            else
+                if key > k then
+                    Node ({ key = k, left = l, right = insert (r, key) })
+                else
+                    Node ({ key = k, left = l, right = r })
+
+fun insert_all (n : int, t : tree) : tree =
+    if n <= 0 then t
+    else insert_all (n - 1, insert (t, ((1000 - n) * 7919) % 10007))
+
+fun count (t : tree) : int =
+    case t of
+        Leaf => 0
+      | Node ({ key = _, left = l, right = r }) =>
+            1 + count (l) + count (r)
+
+fun main () =
+    let val t = insert_all (1000, Leaf)
+    in print_int (count (t))
+    end

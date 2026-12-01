@@ -1,0 +1,8 @@
+
+
+import net/Net
+
+fun main () =
+    case Net.poller_create () of
+        Error (message) => print_string (message)
+      | Ok (poller) => print_int (0)

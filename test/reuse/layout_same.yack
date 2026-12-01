@@ -1,0 +1,19 @@
+
+
+datatype left = Left of int
+datatype right = Right of int
+
+fun convert (value : left) : right =
+    case value of Left (number) => Right (number)
+
+fun back (value : right) : left =
+    case value of Right (number) => Left (number)
+
+fun loop (n : int, value : left) : left =
+    if n <= 0 then value
+    else loop (n - 1, back (convert (value)))
+
+fun main () =
+    let val result = loop (100000, Left (7))
+    in print_int (case result of Left (number) => number)
+    end

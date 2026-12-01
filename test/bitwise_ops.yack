@@ -1,0 +1,28 @@
+
+
+fun main () =
+    let val a = 12
+        val b = 10
+        val basic =
+            int_to_string (a land b) ^ "/" ^ int_to_string (a lor b) ^ "/" ^
+            int_to_string (a lxor b)
+        val shifts =
+            int_to_string (1 lsl 4) ^ "/" ^ int_to_string (256 lsr 4) ^ "/" ^
+            int_to_string (-16 asr 2)
+        val masked =
+            int_to_string (1 lsl 36) ^ "/" ^ int_to_string (-1 lsr 30)
+        val precedence =
+            int_to_string (a lor b land 8) ^ "/" ^
+            int_to_string (1 + 2 lsl 3) ^ "/" ^
+            int_to_string (a lxor b lxor a)
+        val wide : int64 = 4294967295
+        val wideOut =
+            int64_to_string (wide land 255) ^ "/" ^
+            int64_to_string (wide lsr 24)
+        val promoted = int_to_string (int64_to_int_wrapping (wide lsr 32) + 7)
+    in
+        print_string (
+            basic ^ "|" ^ shifts ^ "|" ^ masked ^ "|" ^ precedence ^ "|" ^
+            wideOut ^ "|" ^ promoted
+        )
+    end

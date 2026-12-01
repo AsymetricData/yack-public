@@ -1,0 +1,39 @@
+
+
+
+
+type handler = { on_close : @(unit -> unit) }
+
+fun make_once (msg : string) : !(unit -> unit) =
+    u => print_string (msg)
+
+fun install (name : string) : handler =
+    { on_close = u => print_string (name) }
+
+fun add_n (n : int) : !(int -> int) =
+    x => x + n
+
+fun main () =
+    let
+        val greeting = string_copy (borrow "hi")
+        val f : !(unit -> unit) = u => print_string (greeting)
+        val g : @(unit -> unit) = u => print_string ("bye")
+        val _ = f (())
+        val _ = g (())
+        val once = make_once (string_copy (borrow "once"))
+        val _ = once (())
+        val h = install (string_copy (borrow "closed"))
+        val _ = (case h of { on_close = run } => run (()))
+        val a = string_copy (borrow "a")
+        val b = string_copy (borrow "b")
+        val hs : @(unit -> unit) list =
+            [ u => print_string (a), u => print_string (b) ]
+        val add = add_n (2)
+    in
+        let val _ =
+                case hs of
+                    head :: _ => head (())
+                  | Nil => ()
+        in print_int (add (3))
+        end
+    end

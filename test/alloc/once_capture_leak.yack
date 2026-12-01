@@ -1,0 +1,9 @@
+
+
+fun run_once (f : !(int -> string)) : string = f (7)
+
+fun main () =
+    let val p = "hi"
+        val text = run_once (y => p ^ int_to_string (y))
+    in print_string (text)
+    end

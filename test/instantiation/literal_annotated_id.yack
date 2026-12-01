@@ -1,0 +1,11 @@
+
+
+
+
+fun id (x : 'a) : 'a = x
+
+fun main () =
+    let val y : int64 = id (7)
+    in
+        print_int64 (y * int_to_int64 (1000000000))
+    end

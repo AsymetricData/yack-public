@@ -1,0 +1,11 @@
+import yack/string
+
+
+
+fun main () =
+    let val a = string.repeat (borrow "ab", 100000)
+        val b = string.pad_left (borrow a, 500000, 46)
+        val c = string.replace (borrow b, borrow "ab", borrow "XYZ")
+        val d = string.replace (borrow c, borrow "absent", borrow "x")
+    in print_int (string.length (borrow d))
+    end

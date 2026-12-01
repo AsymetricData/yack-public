@@ -1,0 +1,77 @@
+
+
+
+import yack/json
+import yack/string
+
+fun text_of_int (value : int option) : string =
+    case value of
+        None => "none"
+      | Some (number) => int_to_string (number)
+
+fun text_of_float (value : float option) : string =
+    case value of
+        None => "none"
+      | Some (number) => float_to_string (number)
+
+fun text_of_bool (value : bool option) : string =
+    case value of
+        None => "none"
+      | Some (flag) => if flag then "true" else "false"
+
+fun text_of_string (value : string option) : string =
+    case value of
+        None => "none"
+      | Some (text) => text
+
+fun text_of_int_result (label : string, value : int result) : string =
+    case value of
+        Ok (number) => label ^ "=" ^ int_to_string (number)
+      | Error (message) => label ^ " error: " ^ message
+
+fun main () =
+    let
+        val source =
+            "{\"id\":7,\"name\":\"ada\",\"admin\":true,\"ratio\":1.5," ^
+            "\"scale\":1e3,\"dup\":1,\"dup\":2,\"label\":7}"
+    in
+        case json.parse (&source) of
+            Error (message) => print_string (message)
+          | Ok (value) =>
+                case json.as_object (value) of
+                    Error (message) => print_string (message)
+                  | Ok (fields) =>
+                        let
+                            val idFirst = json.get_int (&fields, &"id")
+                            val idSecond = json.get_int (&fields, &"id")
+                            val name = json.get_string (&fields, &"name")
+                            val admin = json.get_bool (&fields, &"admin")
+                            val absent = json.get_int (&fields, &"absent")
+                            val wrongBool = json.get_bool (&fields, &"label")
+                            val wrongString = json.get_string (&fields, &"label")
+                            val fraction = json.get_int (&fields, &"ratio")
+                            val exponent = json.get_int (&fields, &"scale")
+                            val floatFraction = json.get_float (&fields, &"ratio")
+                            val floatExponent = json.get_float (&fields, &"scale")
+                            val duplicate = json.get_int (&fields, &"dup")
+                            val idAfter = json.get_int (&fields, &"id")
+                            val fractionAsInt = json.decode (&"1.5", json.as_int)
+                            val exponentAsInt = json.decode (&"1e3", json.as_int)
+                            val _ = print_string ("id=" ^ text_of_int (idFirst))
+                            val _ = print_string ("id again=" ^ text_of_int (idSecond))
+                            val _ = print_string ("name=" ^ text_of_string (name))
+                            val _ = print_string ("admin=" ^ text_of_bool (admin))
+                            val _ = print_string ("absent=" ^ text_of_int (absent))
+                            val _ = print_string ("bool of number=" ^ text_of_bool (wrongBool))
+                            val _ = print_string ("string of number=" ^ text_of_string (wrongString))
+                            val _ = print_string ("int of 1.5=" ^ text_of_int (fraction))
+                            val _ = print_string ("int of 1e3=" ^ text_of_int (exponent))
+                            val _ = print_string ("float of 1.5=" ^ text_of_float (floatFraction))
+                            val _ = print_string ("float of 1e3=" ^ text_of_float (floatExponent))
+                            val _ = print_string ("dup=" ^ text_of_int (duplicate))
+                            val _ = print_string (text_of_int_result ("as_int of 1.5", fractionAsInt))
+                            val _ = print_string (text_of_int_result ("as_int of 1e3", exponentAsInt))
+                            val ignored = json.discard_fields (fields)
+                        in print_string ("id after reads=" ^ text_of_int (idAfter))
+                        end
+    end

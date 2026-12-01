@@ -1,0 +1,23 @@
+fun main () : unit =
+    let val n = 7
+        val big : int64 = 12345678901
+        val ratio = 1.5
+        val flag = true
+        val text = "world"
+        val solo = "solo"
+        val p = { x = 3 }
+        val _ = print_string ("n=${n}")
+        val _ = print_string ("big=${big}")
+        val _ = print_string ("ratio=${ratio}")
+        val _ = print_string ("flag=${flag}")
+        val _ = print_string ("text=${text}")
+        val _ = print_string ("expr=${n + 1}")
+        val _ = print_string ("call=${int_to_string (n)}")
+        val _ = print_string ("field=${p.x}")
+        val _ = print_string ("half=${n} 50%")
+        val _ = print_string ("cash=\$${n}")
+        val _ = print_string ("plain 100%")
+        val _ = print_string ("${solo}")
+    in
+        ()
+    end

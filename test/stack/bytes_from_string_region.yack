@@ -1,0 +1,12 @@
+
+
+
+
+
+fun count (text : &string) : int =
+    array_length (bytes_from_string (text))
+
+fun main () =
+    let val text = "hello"
+        val bytes = bytes_from_string (borrow text)
+    in print_int (array_length (bytes) * 10 + count (borrow text)) end

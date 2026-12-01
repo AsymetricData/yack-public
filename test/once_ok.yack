@@ -1,0 +1,32 @@
+
+
+
+
+fun run_once (f : !(unit -> int)) : int = f (())
+
+fun in_if (b : bool, f : !(unit -> int)) : int =
+    if b then f (()) else f (())
+
+fun in_case (n : int, f : !(unit -> int)) : int =
+    case n of
+        0 => f (())
+      | _ => f (())
+
+fun go (n : int, f : !(unit -> int)) : int =
+    if n = 0 then f (()) else go (n - 1, f)
+
+fun forward (f : !(unit -> int)) : int = run_once (f)
+
+fun one (u : unit) : int = 1
+
+fun main () =
+    let
+        val a = in_if (true, x => 1)
+        val b = in_case (2, x => 2)
+        val c = go (3, x => 3)
+        val d = forward (x => 4)
+        val e = run_once (one)
+        val g = run_once (x => 40)
+    in
+        print_int (a + b + c + d + e + g)
+    end

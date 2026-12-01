@@ -1,0 +1,31 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+fun make_label (n : int) : string = "v" ^ int_to_string (n)
+
+fun tag_len (n : int) : string = "t" ^ int_to_string (n)
+
+fun combine (n : int) : string =
+    let val label = make_label (n)
+        val tag = tag_len (n + 1)
+        val width = string_length (borrow tag)
+        val mine = "w" ^ int_to_string (width)
+    in label ^ mine end
+
+fun walk (i : int, total : int) : int =
+    if i >= 5000 then total
+    else
+        let val text = combine (i)
+        in walk (i + 1, total + string_length (borrow text)) end
+
+fun main () = print_int (walk (0, 0))

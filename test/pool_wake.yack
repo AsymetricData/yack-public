@@ -1,0 +1,93 @@
+
+
+
+
+
+import yack/array
+import yack/channel
+import yack/net
+import yack/pool
+
+fun main () =
+    case channel.create_pollable (8) of
+        Error message => print_string (message)
+      | Ok (tx, rx, wake) =>
+            case pool.create (2) of
+                Error message =>
+                    let val _ = channel.close_sender (tx)
+                        val _ = channel.close_receiver (rx)
+                    in print_string (message) end
+              | Ok workers =>
+                    case net.poller_create
+                             (borrow "pool_wake.poller_create") of
+                        Error message =>
+                            let val _ = pool.shutdown (workers)
+                                val _ = channel.close_sender (tx)
+                                val _ = channel.close_receiver (rx)
+                            in print_string (message) end
+                      | Ok poller =>
+                            case net.watch_read_fd
+                                     (net.poller_fd (&poller), wake,
+                                      borrow "pool_wake.watch") of
+                                Error message =>
+                                    let val _ = pool.shutdown (workers)
+                                        val _ = net.close_poller (poller)
+                                        val _ = channel.close_sender (tx)
+                                        val _ = channel.close_receiver (rx)
+                                    in print_string (message) end
+                              | Ok _ =>
+                                    let val job = pool.Task (u =>
+                                                      let
+                                                          val _ =
+                                                              channel.send
+                                                                  (&tx, 42)
+                                                          val _ =
+                                                              channel.close_sender
+                                                                  (tx)
+                                                      in () end)
+                                        val _ = pool.submit (&workers, job)
+                                        val fds : int32 array =
+                                            array_make (0, 2)
+                                        val events : int32 array =
+                                            array_make (0, 2)
+                                        val ready =
+                                            net.wait_fd
+                                                (net.poller_fd (&poller), fds,
+                                                 events, 1, 2000,
+                                                 borrow "pool_wake.wait")
+                                        val first = channel.try_recv (&rx)
+                                        val second = channel.try_recv (&rx)
+                                        val idle_fds : int32 array =
+                                            array_make (0, 2)
+                                        val idle_events : int32 array =
+                                            array_make (0, 2)
+                                        val idle =
+                                            net.wait_fd
+                                                (net.poller_fd (&poller),
+                                                 idle_fds, idle_events, 1, 50,
+                                                 borrow "pool_wake.idle")
+                                        val _ = pool.shutdown (workers)
+                                        val _ = net.close_poller (poller)
+                                        val _ =
+                                            channel.close_receiver (rx)
+                                    in
+                                        case (ready, idle, first, second) of
+                                            ((Error message, _, _), _, _, _) =>
+                                                print_string (message)
+                                          | (_, (Error message, _, _), _, _) =>
+                                                print_string (message)
+                                          | ((Ok ready_count, _, _),
+                                             (Ok idle_count, _, _),
+                                             channel.Message value,
+                                             channel.Ended) =>
+                                                print_string
+                                                    (int_to_string (value) ^
+                                                     " " ^
+                                                     int_to_string
+                                                         (ready_count) ^
+                                                     " " ^
+                                                     int_to_string
+                                                         (idle_count))
+                                          | _ =>
+                                                print_string ("unexpected state")
+                                    end

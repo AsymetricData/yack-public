@@ -1,0 +1,8 @@
+
+
+fun call_at_most (f : @(unit -> int)) : int =
+    if true then f (()) else 0
+
+fun pass_once (f : !(unit -> int)) : int = call_at_most (f)
+
+fun main () = print_int (pass_once (x => 1))

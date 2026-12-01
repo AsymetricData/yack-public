@@ -1,0 +1,11 @@
+fun identity_result (r : int result) : int result = r
+
+fun use (r : int result) : int result =
+    let val x = identity_result (r)?
+    in Ok (x)
+    end
+
+fun main () : unit =
+    case use (Ok (7)) of
+        Ok (value) => print_int (value)
+      | Error (_) => print_string ("error")

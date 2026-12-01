@@ -1,0 +1,3 @@
+import ffitest/ffitest
+
+fun main () : unit = print_int (ffitest.add (10, 13))

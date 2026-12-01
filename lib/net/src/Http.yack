@@ -1,0 +1,721 @@
+import net/Url
+import yack/array
+import yack/char
+import yack/string
+import yack/int
+
+type header : Affine = { name : string, value : string }
+
+type request : Affine =
+    { text : string
+    , method_start : int
+    , method_len : int
+    , target_start : int
+    , target_len : int
+    , version_start : int
+    , version_len : int
+    , header_start : int
+    , header_len : int
+    }
+
+(* Offsets already known about a request head, filled once by the server
+   while it normalises the request, so the dispatcher does not scan the head
+   again: request line, header block, body, `Content-Length`, and the first
+   `Cookie` header value.  `cookie_start = -1` means "no Cookie header".
+   All offsets refer to the normalised text that crosses `dispatch.run`.
+   The record is Copy (plain integers), so it crosses an arena `end` for
+   free. *)
+type head_index : Copy = {
+    method_start : int,
+    method_len : int,
+    target_start : int,
+    target_len : int,
+    header_start : int,
+    header_len : int,
+    body_start : int,
+    content_length : int,
+    cookie_start : int,
+    cookie_len : int,
+    keep : bool
+}
+
+fun skip_spaces (text : borrow string, index : int, length : int) : int =
+    if index >= length then index
+    else if string.char_at_unchecked (text, index) = 32 then
+        skip_spaces (text, index + 1, length)
+    else index
+
+fun find_header_end_from (text : borrow string, start : int) : int =
+    val length = string.length (text)
+    val cr = string.index_of_char_from (text, start, 13)
+    in
+        if cr < 0 then -1
+        else if cr + 3 >= length then -1
+        else if string.char_at_unchecked (text, cr + 1) = 10 then
+            if string.char_at_unchecked (text, cr + 2) = 13 then
+                if string.char_at_unchecked (text, cr + 3) = 10 then cr + 4
+                else find_header_end_from (text, cr + 1)
+            else find_header_end_from (text, cr + 1)
+        else find_header_end_from (text, cr + 1)
+    end
+
+fun header_end (text : borrow string) : int =
+    find_header_end_from (text, 0)
+
+fun parse_header_line (line : string) : header =
+    val length = string.length (borrow line)
+    val colon = string.index_of_char_from (borrow line, 0, 58)
+    in
+        if colon < 0 then
+            { name = string.slice (borrow line, 0, length), value = "" }
+        else
+            val value_start = skip_spaces (borrow line, colon + 1, length)
+            in
+                { name = string.slice (borrow line, 0, colon)
+                , value = string.slice (borrow line, value_start, length)
+                }
+            end
+    end
+
+fun parse_headers_from (text : borrow string, start : int, stop : int) : header list =
+    if start >= stop then Nil
+    else
+        val cr = string.index_of_char_from (text, start, 13)
+        in
+            if cr < 0 then Cons ((parse_header_line (string.slice (text, start, stop)), Nil))
+            else if cr >= stop then Cons ((parse_header_line (string.slice (text, start, stop)), Nil))
+            else
+                val line = string.slice (text, start, cr)
+                val next_start = cr + 2
+                in
+                    if next_start >= stop then Cons ((parse_header_line (line), Nil))
+                    else
+                        Cons
+                            (( parse_header_line (line)
+                             , parse_headers_from (text, next_start, stop)
+                             ))
+                end
+        end
+
+fun header_name_matches_from
+    ( name : borrow string
+    , text : borrow string
+    , stop : int
+    , name_length : int
+    , index : int
+    , position : int
+    ) : bool =
+    if position >= stop then index = name_length
+    else
+        val code = string.char_at_unchecked (text, position)
+        in
+            if code = 58 then index = name_length
+            else if index >= name_length then false
+            else if char.to_lower_code
+                      (string.char_at_unchecked (name, index)) =
+                    char.to_lower_code (code)
+            then
+                header_name_matches_from
+                    (name, text, stop, name_length, index + 1, position + 1)
+            else false
+        end
+
+fun header_name_matches
+    (name : borrow string, text : borrow string, start : int, stop : int)
+    : bool =
+    header_name_matches_from
+        (name, text, stop, string.length (name), 0, start)
+
+(* Cherche un en-tête par nom sans construire la liste des en-têtes ni
+   minusculer chaque clé. Seuls le nom demandé et la valeur trouvée sont
+   comparés/allocués. *)
+fun find_header_in_range
+    (text : borrow string, start : int, stop : int, name : borrow string)
+    : string option =
+    if start >= stop then None
+    else
+        val cr = string.index_of_char_from (text, start, 13)
+        val line_stop =
+            if cr < 0 then stop
+            else if cr > stop then stop
+            else cr
+        val colon = string.index_of_char_from (text, start, 58)
+        val colon =
+            if colon < 0 then -1
+            else if colon > line_stop then -1
+            else colon
+        val matches =
+            if colon < 0 then false
+            else header_name_matches (name, text, start, colon)
+        val value_start =
+            if colon < 0 then line_stop
+            else skip_spaces (text, colon + 1, line_stop)
+        val next_start = if cr < 0 then stop else cr + 2
+        in
+            if matches then
+                Some (string.slice (text, value_start, line_stop))
+            else
+                find_header_in_range (text, next_start, stop, name)
+        end
+
+(* Longueur annoncée du corps. Une valeur absente ou invalide vaut 0 ;
+   le serveur peut ainsi attendre le corps avant de dispatcher. *)
+fun content_length (request : request) : int =
+    case request of
+        { text = text
+        , method_start = _method_start
+        , method_len = _method_len
+        , target_start = _target_start
+        , target_len = _target_len
+        , version_start = _version_start
+        , version_len = _version_len
+        , header_start = start
+        , header_len = length
+        } =>
+            val name = "content-length"
+            val found =
+                find_header_in_range
+                    (borrow text, start, start + length, borrow name)
+            in
+                case found of
+                    None => 0
+                  | Some value =>
+                        (case string_to_int (borrow value) of
+                             Some parsed => parsed
+                           | None => 0)
+            end
+
+fun parse_request (text : string) : request =
+    val first = string.index_of_char_from (borrow text, 0, 32)
+    val second = string.index_of_char_from (borrow text, first + 1, 32)
+    val line_end = string.index_of_char_from (borrow text, 0, 13)
+    val end_index = header_end (borrow text)
+    val header_start = line_end + 2
+    val header_len =
+        if end_index < 0 then 0
+        else if end_index - 2 <= header_start then 0
+        else end_index - 2 - header_start
+    in
+        { text = text
+        , method_start = 0
+        , method_len = first
+        , target_start = first + 1
+        , target_len = second - first - 1
+        , version_start = second + 1
+        , version_len = line_end - second - 1
+        , header_start = header_start
+        , header_len = header_len
+        }
+    end
+
+fun query_param (name : borrow string, request : request) : string =
+    case request of
+        { text = text
+        , method_start = method_start
+        , method_len = method_len
+        , target_start = target_start
+        , target_len = target_len
+        , version_start = version_start
+        , version_len = version_len
+        , header_start = header_start
+        , header_len = header_len
+        } =>
+            Url.query_value_in_range
+                (borrow text, target_start, target_start + target_len, name)
+
+fun method (request : request) : string =
+    case request of
+        { text = text
+        , method_start = start
+        , method_len = length
+        , target_start = target_start
+        , target_len = target_len
+        , version_start = version_start
+        , version_len = version_len
+        , header_start = header_start
+        , header_len = header_len
+        } =>
+            string.slice (borrow text, start, start + length)
+
+fun target (request : request) : string =
+    case request of
+        { text = text
+        , method_start = method_start
+        , method_len = method_len
+        , target_start = start
+        , target_len = length
+        , version_start = version_start
+        , version_len = version_len
+        , header_start = header_start
+        , header_len = header_len
+        } =>
+            string.slice (borrow text, start, start + length)
+
+fun version (request : request) : string =
+    case request of
+        { text = text
+        , method_start = method_start
+        , method_len = method_len
+        , target_start = target_start
+        , target_len = target_len
+        , version_start = start
+        , version_len = length
+        , header_start = header_start
+        , header_len = header_len
+        } =>
+            string.slice (borrow text, start, start + length)
+
+fun headers (request : request) : header list =
+    case request of
+        { text = text
+        , method_start = method_start
+        , method_len = method_len
+        , target_start = target_start
+        , target_len = target_len
+        , version_start = version_start
+        , version_len = version_len
+        , header_start = start
+        , header_len = length
+        } =>
+            parse_headers_from (borrow text, start, start + length)
+
+fun request_line (request : request) : string =
+    case request of
+        { text = text
+        , method_start = method_start
+        , method_len = method_len
+        , target_start = target_start
+        , target_len = target_len
+        , version_start = version_start
+        , version_len = version_len
+        , header_start = header_start
+        , header_len = header_len
+        } =>
+            string.slice (borrow text, method_start, method_start + method_len) ^
+            " " ^
+            string.slice (borrow text, target_start, target_start + target_len) ^
+            " " ^
+            string.slice (borrow text, version_start, version_start + version_len)
+
+fun render_response (body : string) : string =
+    val length = string.length (borrow body)
+    in
+        "HTTP/1.1 200 OK\r\nContent-Length: " ^
+        int.to_string (length) ^
+        "\r\nConnection: close\r\n\r\n" ^
+        body
+    end
+
+fun render_response_keepalive (body : string) : string =
+    val length = string.length (borrow body)
+    in
+        "HTTP/1.1 200 OK\r\nContent-Length: " ^
+        int.to_string (length) ^
+        "\r\nConnection: keep-alive\r\n\r\n" ^
+        body
+    end
+
+(* Avance sur les espaces et tabulations de début de jeton. *)
+fun internal_skip_ows (text : borrow string, index : int, stop : int) : int =
+    if index >= stop then stop
+    else
+        val code = string.char_at_unchecked (text, index)
+        in
+            if code = 32 then internal_skip_ows (text, index + 1, stop)
+            else if code = 9 then internal_skip_ows (text, index + 1, stop)
+            else index
+        end
+
+(* Recule sur les espaces et tabulations de fin de jeton. *)
+fun internal_trim_ows (text : borrow string, start : int, stop : int) : int =
+    if stop <= start then start
+    else
+        val code = string.char_at_unchecked (text, stop - 1)
+        in
+            if code = 32 then internal_trim_ows (text, start, stop - 1)
+            else if code = 9 then internal_trim_ows (text, start, stop - 1)
+            else stop
+        end
+
+fun internal_equals_ci_from
+    ( text : borrow string
+    , start : int
+    , stop : int
+    , token : borrow string
+    , index : int
+    ) : bool =
+    if index >= stop - start then true
+    else if
+        char.to_lower_code (string.char_at_unchecked (text, start + index)) <>
+        char.to_lower_code (string.char_at_unchecked (token, index))
+    then false
+    else internal_equals_ci_from (text, start, stop, token, index + 1)
+
+(* Compare une tranche à un jeton ASCII, sans tenir compte de la casse. *)
+fun internal_equals_ci
+    (text : borrow string, start : int, stop : int, token : borrow string)
+    : bool =
+    if stop - start <> string.length (token) then false
+    else internal_equals_ci_from (text, start, stop, token, 0)
+
+(* Cherche `token` dans une liste séparée par des virgules. *)
+fun internal_tokens_contain_from
+    (text : borrow string, index : int, stop : int, token : borrow string)
+    : bool =
+    if index >= stop then false
+    else
+        val comma = string.index_of_char_from (text, index, 44)
+        val end_index = if comma < 0 then stop else if comma > stop then stop else comma
+        val start = internal_skip_ows (text, index, end_index)
+        val last = internal_trim_ows (text, start, end_index)
+        val found = internal_equals_ci (text, start, last, token)
+        in
+            if found then true
+            else internal_tokens_contain_from (text, end_index + 1, stop, token)
+        end
+
+fun internal_tokens_contain (value : borrow string, token : borrow string) : bool =
+    internal_tokens_contain_from (value, 0, string.length (value), token)
+
+(* Début du bloc d'en-têtes : après la ligne de requête. *)
+fun header_region_start (text : borrow string) : int =
+    val first_cr = string.index_of_char_from (text, 0, 13)
+    in if first_cr < 0 then string.length (text) else first_cr + 2
+    end
+
+(* Fin du bloc d'en-têtes, sans le `CRLF` vide final. *)
+fun header_region_stop (text : borrow string) : int =
+    val end_index = header_end (text)
+    in if end_index < 0 then string.length (text) else end_index - 2
+    end
+
+(* Indique si l'en-tête `name` contient `token` dans sa liste de valeurs.
+   `text` peut être une requête ou une réponse complète. *)
+fun header_has_token
+    (text : borrow string, name : borrow string, token : borrow string)
+    : bool =
+    val start = header_region_start (text)
+    val stop = header_region_stop (text)
+    in
+        case find_header_in_range (text, start, stop, name) of
+            None => false
+          | Some value => internal_tokens_contain (borrow value, token)
+    end
+
+(* Version mineure de la ligne de requête (0 pour HTTP/1.0, 1 pour HTTP/1.1),
+   ou 1 si la ligne est illisible. *)
+fun internal_request_minor (text : borrow string) : int =
+    val first = string.index_of_char_from (text, 0, 32)
+    val second = string.index_of_char_from (text, first + 1, 32)
+    (* « HTTP/1.x » commence à second + 1 ; le chiffre mineur est à
+       second + 8. *)
+    val dot = second + 8
+    in
+        if second < 0 then 1
+        else if dot >= string.length (text) then 1
+        else if string.char_at_unchecked (text, dot) = 48 then 0
+        else 1
+    end
+
+(* Politique de persistance demandée par la requête (RFC 9112 §9.3).
+   - `request` : texte brut d'une requête, en-têtes compris.
+
+   HTTP/1.1 garde la connexion sauf `Connection: close` ; HTTP/1.0 la ferme
+   sauf `Connection: keep-alive`. Le jeton est cherché dans la liste, sans
+   tenir compte de la casse. *)
+fun keep_alive (request : &string) : bool =
+    val text = request
+    val close_name = "connection"
+    val keep_name = "connection"
+    val close_token = "close"
+    val keep_token = "keep-alive"
+    val closing =
+        header_has_token (text, borrow close_name, borrow close_token)
+    val keeping =
+        header_has_token (text, borrow keep_name, borrow keep_token)
+    val minor = internal_request_minor (text)
+    in
+        if closing then false
+        else if minor = 1 then true
+        else keeping
+    end
+
+(* État incrémental du décodeur. Les offsets sont absolus dans le tableau
+   d'octets fourni, donc le décodeur ne copie jamais l'entrée.
+
+   - `stage` : 0 taille, 1 données, 2 CRLF de fin de bloc, 3 trailers, 4 fin.
+   - `scan` : prochain octet brut à lire.
+   - `write` : prochain octet décodé à écrire (toujours <= `scan`).
+   - `left` : octets restants dans le bloc de données courant.
+   - `status` : 0 correct, 400 taille ou syntaxe invalide. *)
+type chunk_state : Copy = {
+    stage : int,
+    scan : int,
+    write : int,
+    left : int,
+    status : int
+}
+
+fun chunk_start (start : int) : chunk_state =
+    { stage = 0, scan = start, write = start, left = 0, status = 0 }
+
+fun internal_byte (data : borrow int8 array, index : int) : int8 =
+    array.get (data, index)
+
+(* Espaces et tabulations autour de la taille d'un bloc. *)
+fun internal_skip_byte_ows
+    (data : borrow int8 array, index : int, stop : int)
+    : int =
+    if index >= stop then stop
+    else
+        val code = internal_byte (data, index)
+        in
+            if code = 32 then internal_skip_byte_ows (data, index + 1, stop)
+            else if code = 9 then internal_skip_byte_ows (data, index + 1, stop)
+            else index
+        end
+
+fun internal_trim_byte_ows
+    (data : borrow int8 array, start : int, stop : int)
+    : int =
+    if stop <= start then start
+    else
+        val code = internal_byte (data, stop - 1)
+        in
+            if code = 32 then internal_trim_byte_ows (data, start, stop - 1)
+            else if code = 9 then internal_trim_byte_ows (data, start, stop - 1)
+            else stop
+        end
+
+fun internal_find_byte
+    (data : borrow int8 array, index : int, limit : int, value : int8)
+    : int =
+    if index >= limit then -1
+    else if internal_byte (data, index) = value then index
+    else internal_find_byte (data, index + 1, limit, value)
+
+(* Un `CR` isolé est une erreur : dans une ligne terminée par `LF`, le seul
+   `CR` accepté est celui qui précède immédiatement le `LF`. *)
+fun internal_has_bare_cr
+    (data : borrow int8 array, index : int, stop : int)
+    : bool =
+    if index >= stop then false
+    else if internal_byte (data, index) = 13 then true
+    else internal_has_bare_cr (data, index + 1, stop)
+
+fun internal_hex_digit (value : int8) : int =
+    if value = 48 then 0
+    else if value = 49 then 1
+    else if value = 50 then 2
+    else if value = 51 then 3
+    else if value = 52 then 4
+    else if value = 53 then 5
+    else if value = 54 then 6
+    else if value = 55 then 7
+    else if value = 56 then 8
+    else if value = 57 then 9
+    else if value = 65 then 10
+    else if value = 66 then 11
+    else if value = 67 then 12
+    else if value = 68 then 13
+    else if value = 69 then 14
+    else if value = 70 then 15
+    else if value = 97 then 10
+    else if value = 98 then 11
+    else if value = 99 then 12
+    else if value = 100 then 13
+    else if value = 101 then 14
+    else if value = 102 then 15
+    else -1
+
+(* Taille hexadécimale d'un bloc, `-1` si elle est vide, non hexadécimale ou
+   si elle dépasse un `int` (2^31 - 1). *)
+fun internal_chunk_size_from
+    (data : borrow int8 array, index : int, stop : int, acc : int)
+    : int =
+    if index >= stop then acc
+    else
+        val digit = internal_hex_digit (internal_byte (data, index))
+        in
+            if digit < 0 then -1
+            else if acc > 134217727 then -1
+            else
+                internal_chunk_size_from
+                    (data, index + 1, stop, acc * 16 + digit)
+        end
+
+fun internal_chunk_size (data : borrow int8 array, start : int, stop : int) : int =
+    if start >= stop then -1
+    else internal_chunk_size_from (data, start, stop, 0)
+
+(* Recopie `count` octets de `src` vers `dst`, toujours avec `dst <= src`. *)
+fun internal_copy_down
+    (data : int8 array, src : int, dst : int, count : int)
+    : int8 array =
+    if count <= 0 then data
+    else
+        val value = array.get (borrow data, src)
+        val data = array.set (data, dst, value)
+        in internal_copy_down (data, src + 1, dst + 1, count - 1)
+        end
+
+fun internal_chunk_error (data : int8 array, state : chunk_state) : int8 array * chunk_state =
+    ( data
+    , { stage = 4
+      , scan = state.scan
+      , write = state.write
+      , left = 0
+      , status = 400
+      }
+    )
+
+(* Décode les octets disponibles `[state.scan, limit)` et rend l'état mis à
+   jour. Le tableau est muté sur place : les octets décodés remplacent, plus
+   bas, les octets bruts déjà lus. Complexité linéaire. *)
+fun chunk_advance
+    (data : int8 array, limit : int, state : chunk_state)
+    : int8 array * chunk_state =
+    if state.status <> 0 then (data, state)
+    else if state.stage = 4 then (data, state)
+    else if state.stage = 0 then
+        val line_end = internal_find_byte (borrow data, state.scan, limit, 10)
+        in
+            if line_end < 0 then (data, state)
+            else
+                val content_end =
+                    if line_end > state.scan then
+                        if internal_byte (borrow data, line_end - 1) = 13 then
+                            line_end - 1
+                        else line_end
+                    else line_end
+                val bare =
+                    internal_has_bare_cr
+                        (borrow data, state.scan, content_end)
+                in
+                    if bare then internal_chunk_error (data, state)
+                    else
+                        val start = internal_skip_byte_ows (borrow data, state.scan, content_end)
+                        val stop = internal_trim_byte_ows (borrow data, start, content_end)
+                        val semicolon = internal_find_byte (borrow data, start, stop, 59)
+                        val hex_stop = if semicolon < 0 then stop else semicolon
+                        val size = internal_chunk_size (borrow data, start, hex_stop)
+                        in
+                            if size < 0 then internal_chunk_error (data, state)
+                            else if size = 0 then
+                                chunk_advance
+                                    ( data
+                                    , limit
+                                    , { stage = 3
+                                      , scan = line_end + 1
+                                      , write = state.write
+                                      , left = 0
+                                      , status = 0
+                                      }
+                                    )
+                            else
+                                chunk_advance
+                                    ( data
+                                    , limit
+                                    , { stage = 1
+                                      , scan = line_end + 1
+                                      , write = state.write
+                                      , left = size
+                                      , status = 0
+                                      }
+                                    )
+                        end
+                end
+        end
+    else if state.stage = 1 then
+        val available = limit - state.scan
+        in
+            if available <= 0 then (data, state)
+            else
+                val take = if available < state.left then available else state.left
+                val data = internal_copy_down (data, state.scan, state.write, take)
+                in
+                    chunk_advance
+                        ( data
+                        , limit
+                        , { stage = if take >= state.left then 2 else 1
+                          , scan = state.scan + take
+                          , write = state.write + take
+                          , left = state.left - take
+                          , status = 0
+                          }
+                        )
+                end
+        end
+    else if state.stage = 2 then
+        val available = limit - state.scan
+        in
+            if available <= 0 then (data, state)
+            else
+                val first = internal_byte (borrow data, state.scan)
+                in
+                    if first = 10 then
+                        chunk_advance
+                            ( data
+                            , limit
+                            , { stage = 0
+                              , scan = state.scan + 1
+                              , write = state.write
+                              , left = 0
+                              , status = 0
+                              }
+                            )
+                    else if first = 13 then
+                        if available < 2 then (data, state)
+                        else if internal_byte (borrow data, state.scan + 1) = 10 then
+                            chunk_advance
+                                ( data
+                                , limit
+                                , { stage = 0
+                                  , scan = state.scan + 2
+                                  , write = state.write
+                                  , left = 0
+                                  , status = 0
+                                  }
+                                )
+                        else internal_chunk_error (data, state)
+                    else internal_chunk_error (data, state)
+                end
+        end
+    else
+        val line_end = internal_find_byte (borrow data, state.scan, limit, 10)
+        in
+            if line_end < 0 then (data, state)
+            else
+                val content_end =
+                    if line_end > state.scan then
+                        if internal_byte (borrow data, line_end - 1) = 13 then
+                            line_end - 1
+                        else line_end
+                    else line_end
+                val bare =
+                    internal_has_bare_cr
+                        (borrow data, state.scan, content_end)
+                in
+                    if bare then internal_chunk_error (data, state)
+                    else if content_end = state.scan then
+                        ( data
+                        , { stage = 4
+                          , scan = line_end + 1
+                          , write = state.write
+                          , left = 0
+                          , status = 0
+                          }
+                        )
+                    else
+                        chunk_advance
+                            ( data
+                            , limit
+                            , { stage = 3
+                              , scan = line_end + 1
+                              , write = state.write
+                              , left = 0
+                              , status = 0
+                              }
+                            )
+                end
+        end

@@ -1,0 +1,27 @@
+import yack/json
+import yack/string
+
+
+
+
+fun main () =
+    let
+        val escaped =
+            "q\"b\\" ^ string_of_char (10) ^ string_of_char (9) ^
+                string_of_char (1)
+        val _ = print_string (json.to_string (json.null ()))
+        val _ = print_string (json.to_string (json.bool (true)))
+        val _ = print_string (json.to_string (json.int (0)))
+        val _ = print_string (json.to_string (json.int (-5)))
+        val _ = print_string (json.to_string (json.string (escaped)))
+        val _ = print_string (json.to_string (json.array ([])))
+        val _ = print_string (json.to_string (json.object ([])))
+        val nested = json.array [json.object [json.entry ("k", json.int (1))]]
+        val _ = print_string (json.to_string (nested))
+        val three =
+            json.object
+                [json.entry ("a", json.int (1)),
+                 json.entry ("b", json.bool (false)),
+                 json.entry ("c", json.string ("x"))]
+    in print_string (json.to_string (three))
+    end

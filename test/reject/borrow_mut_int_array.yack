@@ -1,0 +1,7 @@
+
+
+fun main () =
+    let val values : int array = array_make (0, 4)
+        val view = &mut values
+    in ()
+    end

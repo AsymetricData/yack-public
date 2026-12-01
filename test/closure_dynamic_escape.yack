@@ -1,0 +1,34 @@
+
+
+
+
+
+
+
+
+
+
+type plain = { call : (int -> int) }
+type handler = { run : @(int -> int) }
+
+fun plus1 (x : int) : int = x + 1
+fun plus100 (x : int) : int = x + 100
+
+fun install (cb : @(int -> int)) : handler = { run = cb }
+
+fun build (p : plain) : handler = install (p.call)
+
+fun churn (q : plain) : unit =
+    let val h = install (q.call)
+    in case h of { run = r } => print_int (r (0))
+    end
+
+fun main () =
+    let
+        val p1 : plain = { call = plus1 }
+        val h = build (p1)
+        val p2 : plain = { call = plus100 }
+        val c = churn (p2)
+    in
+        case h of { run = r } => print_int (r (1))
+    end

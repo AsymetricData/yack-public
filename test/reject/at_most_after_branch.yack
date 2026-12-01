@@ -1,0 +1,8 @@
+
+
+fun twice_maybe (b : bool, f : @(unit -> int)) : int =
+    let val first = if b then f (()) else 0
+    in first + f (())
+    end
+
+fun main () = print_int (twice_maybe (true, x => 1))

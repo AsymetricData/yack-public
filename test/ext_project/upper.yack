@@ -1,0 +1,15 @@
+
+import yack/ext
+import yack/json
+import yack/string
+
+fun expand (request : &ext.request) : string result =
+    let val payload = ext.payload (request)
+        val value = json.parse (&payload)?
+        val text = json.as_string (value)?
+        val upper = string.to_upper (&text)
+    in
+        Ok (ext.string_literal (&upper))
+    end
+
+fun main () : unit = ext.serve (expand)

@@ -1,0 +1,14 @@
+
+import yack/list
+
+fun swap (values : int list) : int list =
+    case values of
+        Nil => Nil
+      | Cons ((a, Nil)) => Cons ((a, Nil))
+      | Cons ((a, Cons ((b, tail)))) => Cons ((b, Cons ((a, tail))))
+
+fun main () =
+    let val values = Cons ((1, Cons ((2, Cons ((3, Nil))))))
+        val swapped = swap (values)
+    in print_int (list.sum_int (&swapped))
+    end

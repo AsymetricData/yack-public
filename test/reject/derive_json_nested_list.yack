@@ -1,0 +1,6 @@
+
+import yack/json
+
+type bad = { matrix : int list list } [@@deriving json]
+
+fun main () = ()

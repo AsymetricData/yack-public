@@ -1,0 +1,54 @@
+
+
+
+
+
+
+
+
+
+
+
+import yack/string
+
+fun convert (text : borrow string) : int =
+    case string_to_int (text) of
+        None => 0
+      | Some (value) => value
+
+fun parse_float (text : borrow string) : float =
+    case string_to_float (text) of
+        None => 0.0
+      | Some (value) => value
+
+fun loop (text : borrow string, remaining : int, acc : int) : int =
+    if remaining <= 0 then acc
+    else loop (text, remaining - 1, acc + convert (text))
+
+fun main () =
+    let
+        val number = "1234"
+        val short = "1.5"
+        val longOk = "1.00000000000000000000000000000000000000000000000000000000000000000000"
+        val longBad = "1.0000000000000000000000000000000000000000000000000000000000000000000x"
+        val total = loop (borrow number, 10000, 0)
+        val a = parse_float (borrow short)
+        val b = parse_float (borrow longOk)
+        val c = parse_float (borrow longBad)
+        val d = convert (borrow "")
+
+        val edgeLiteral =
+            "1.0000000000000000000000000000000000000000000000000000000000000"
+        val edge = string.copy (borrow edgeLiteral)
+
+        val tail = string.slice (&"1.5", 0, 3)
+        val e = parse_float (borrow edge)
+        val f = parse_float (borrow tail)
+        val aOk = if a > 1.4 then 1 else 0
+        val bOk = if b > 0.9 then 1 else 0
+        val cOk = if c < 0.1 then 1 else 0
+        val eOk = if e > 0.9 then 1 else 0
+        val fOk = if f > 1.4 then 1 else 0
+    in
+        print_int (total + aOk + bOk + cOk + d + eOk + fOk)
+    end

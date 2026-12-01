@@ -1,0 +1,22 @@
+
+
+import yack/vec
+import yack/fin
+
+fun main () =
+    let
+        val some : (3) fin.fin option = fin.check (1, 3)
+        val none : (3) fin.fin option = fin.check (3, 3)
+        val value =
+            case some of
+                None => 0
+              | Some index =>
+                    case none of
+                        Some _ => 0
+                      | None =>
+                            let val wider : (4) fin.fin =
+                                    fin.widen (index)
+                            in fin.to_int (wider) + 1
+                            end
+    in print_int (value)
+    end

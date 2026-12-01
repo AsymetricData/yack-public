@@ -1,0 +1,8 @@
+[package]
+name = "http_server_headers_test_app"
+version = "0.1.0"
+
+[dependencies]
+http_server = { path = "../../lib/http_server" }
+net = { path = "../../lib/net" }
+yack = { path = "../../lib/yack" }

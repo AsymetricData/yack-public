@@ -1,0 +1,23 @@
+
+
+
+
+import yack/int
+import yack/list
+import yack/sort
+import yack/string
+
+fun text_of_int (value : int) : string = int_to_string (value)
+
+fun main () =
+    let val items =
+            sort.sort_int_by
+              (list.range (0, 300), (a, b) => int.compare (b, a))
+        val listTotal = list.sum_int (&items)
+        val texts =
+            sort.sort_by
+              (list.map (list.reverse (list.range (0, 200)), text_of_int),
+               (a, b) => string.compare (a, b))
+        val joined = string.join (texts, ",")
+    in print_int (listTotal + string.length (&joined))
+    end

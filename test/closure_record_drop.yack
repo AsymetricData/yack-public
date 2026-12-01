@@ -1,0 +1,12 @@
+
+
+
+type handler = { on_close : @(unit -> unit) }
+
+fun make_handler (name : string) : handler =
+    { on_close = u => print_string (name) }
+
+fun main () =
+    let val h = make_handler (string_copy (borrow "abandoned"))
+    in print_int (0)
+    end

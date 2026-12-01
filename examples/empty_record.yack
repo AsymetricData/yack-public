@@ -1,0 +1,6 @@
+type empty = {}
+
+fun main () =
+    val value : empty = {}
+    in ()
+    end

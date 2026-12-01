@@ -1,0 +1,11 @@
+
+
+fun (++>) (a : string, b : &string) : string = a ^ string_copy (b)
+
+fun main () : unit =
+    let
+        val left = "a"
+        val joined = left ++> borrow "b"
+    in
+        print_string (left)
+    end

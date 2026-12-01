@@ -1,0 +1,17 @@
+
+import net/Net
+import yack/array
+
+fun main () =
+    case Net.poller_create () of
+        Error (message) => print_string (message)
+      | Ok (poller) =>
+            let val _ = Net.poller_close (poller)
+                val fds : int32 array = array.make (0, 1)
+                val events : int32 array = array.make (0, 1)
+                val ready = Net.wait (borrow poller, fds, events, 1, 0)
+            in
+                case ready of
+                    Error (message) => print_string (message)
+                  | Ok (count) => print_int (count)
+            end

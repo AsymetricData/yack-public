@@ -1,0 +1,106 @@
+import yack/ext
+import yack/list
+import yack/string
+
+datatype part =
+    Text of string
+  | Expr of string
+
+(* Index du prochain `${`, ou `size`. *)
+fun find_splice (text : &string, index : int, size : int) : int =
+    if index + 1 >= size then
+        size
+    else if string.char_at_unchecked (text, index) = 36 &&
+        string.char_at_unchecked (text, index + 1) = 123 then
+        index
+    else
+        find_splice (text, index + 1, size)
+
+(* Avance jusqu'au `}` qui ferme le `${`, en comptant les accolades et en
+sautant les chaînes.  Rend (index du `}`, index suivant). *)
+fun scan_expr (
+    text : &string,
+    index : int,
+    size : int,
+    depth : int,
+    in_string : bool,
+    escaped : bool
+) : (int, int) result =
+    if index >= size then
+        Error ("json.expand: unterminated splice")
+    else
+        val code = string.char_at_unchecked (text, index)
+        in
+            if in_string then
+                if escaped then
+                    scan_expr (text, index + 1, size, depth, true, false)
+                else if code = 92 then
+                    scan_expr (text, index + 1, size, depth, true, true)
+                else if code = 34 then
+                    scan_expr (text, index + 1, size, depth, false, false)
+                else
+                    scan_expr (text, index + 1, size, depth, true, false)
+            else if code = 34 then
+                scan_expr (text, index + 1, size, depth, true, false)
+            else if code = 123 then
+                scan_expr (text, index + 1, size, depth + 1, false, false)
+            else if code = 125 then
+                if depth = 1 then
+                    Ok ((index, index + 1))
+                else
+                    scan_expr (text, index + 1, size, depth - 1, false, false)
+            else
+                scan_expr (text, index + 1, size, depth, false, false)
+        end
+
+fun collect (text : &string, size : int, index : int, acc : part list) : part list result =
+    val splice = find_splice (text, index, size)
+    in
+        if splice >= size then
+            if index >= size then
+                Ok (list.reverse (acc))
+            else
+                val tail = string.slice (text, index, size)
+                in
+                    Ok (list.reverse (Text (tail) :: acc))
+                end
+        else
+            val before = string.slice (text, index, splice)
+            val acc =
+                if string.is_empty (&before) then acc else Text (before) :: acc
+            val scanned = scan_expr (text, splice + 2, size, 1, false, false)?
+            in
+                case scanned of
+                    (stop, next) =>
+                        val source = string.slice (text, splice + 2, stop)
+                        in
+                            if string.is_empty (&source) then
+                                Error ("json.expand: empty splice")
+                            else
+                                collect (text, size, next, Expr (source) :: acc)
+                        end
+            end
+    end
+
+fun render_part (part : part) : string =
+    case part of
+        Text value => ext.string_literal (&value)
+      | Expr source => source
+
+fun render (parts : part list) : string =
+    case parts of
+        [] => "\"\""
+      | [single] => render_part (single)
+      | many => string.join (list.map (many, render_part), " ^ ")
+
+fun expand (request : &ext.request) : string result =
+    val payload = ext.payload (request)
+    val text = string.trim (&payload)
+    val size = string.length (&text)
+    in
+        case collect (&text, size, 0, []) of
+            Error message => Error (message)
+          | Ok parts => Ok (render (parts))
+    end
+
+fun main () : unit = ext.serve (expand)

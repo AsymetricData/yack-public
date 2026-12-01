@@ -1,0 +1,160 @@
+import yack/net as raw_net
+
+(* Each type owns a `yack/net` value and caches its descriptor number.  The
+   cached `int` is what reads and configuration use, because a Linear field
+   cannot be projected through a `borrow` (E0508/E0403); the Linear owner is
+   only consumed by the matching close. *)
+type listener : Linear = { inner : raw_net.listener, fd : int }
+type stream : Linear = { inner : raw_net.connection, fd : int }
+type poller : Linear = { inner : raw_net.poller, fd : int }
+
+(* Résout un nom en adresses numériques.
+   - `host` : nom ou adresse emprunté. *)
+fun resolve (host : borrow string) : string list result = raw_net.resolve (host)
+
+(* Wrap an owned connection, caching its descriptor.
+   - `connection` : owned connection, consumed. *)
+fun internal_stream (connection : raw_net.connection) : stream =
+    val fd = raw_net.connection_fd (borrow connection)
+    in { inner = connection, fd = fd }
+    end
+
+(* Wrap an owned listener, caching its descriptor.
+   - `value` : owned listener, consumed. *)
+fun internal_listener (value : raw_net.listener) : listener =
+    val fd = raw_net.listener_fd (borrow value)
+    in { inner = value, fd = fd }
+    end
+
+(* Wrap an owned poller, caching its descriptor.
+   - `value` : owned poller, consumed. *)
+fun internal_poller (value : raw_net.poller) : poller =
+    val fd = raw_net.poller_fd (borrow value)
+    in { inner = value, fd = fd }
+    end
+
+(* Ouvre une connexion TCP vers un hôte nommé ou une adresse.
+   - `host` : nom ou adresse emprunté.
+   - `port` : port TCP. *)
+fun connect (host : borrow string, port : int) : stream result =
+    case raw_net.connect (host, port) of
+        Error (message) => Error (message)
+      | Ok (connection) => Ok (internal_stream (connection))
+
+fun connect_timeout
+    (host : borrow string, port : int, timeout_ms : int) : stream result =
+    case raw_net.connect_timeout (host, port, timeout_ms) of
+        Error (message) => Error (message)
+      | Ok (connection) => Ok (internal_stream (connection))
+
+fun bind_listener
+    (name : borrow string, port : int, shared : bool) : listener result =
+    case raw_net.listen (port, shared, 128, name) of
+        Error (message) => Error (message)
+      | Ok (value) => Ok (internal_listener (value))
+
+(* Ouvre un port d'écoute exclusif.
+   - `port` : port TCP, `0` pour en choisir un libre.
+
+   Un second processus sur le même port échoue avec EADDRINUSE (98). *)
+fun listen (port : int) : listener result =
+    val name = "Net.listen"
+    in bind_listener (borrow name, port, false)
+    end
+
+(* Ouvre un port d'écoute partageable avec SO_REUSEPORT : plusieurs
+   processus peuvent s'y lier et le noyau répartit les connexions.
+   - `port` : port TCP, `0` pour en choisir un libre. *)
+fun listen_shared (port : int) : listener result =
+    val name = "Net.listen_shared"
+    in bind_listener (borrow name, port, true)
+    end
+
+(* Lit le descripteur d'un listener sans le fermer.
+   - `value` : listener emprunté. Ne pas fermer le `int`, ne pas le garder
+   au-delà de la vie du listener. *)
+fun listener_fd (value : borrow listener) : int =
+    value.fd
+
+(* Port local d'un listener.
+   - `value` : listener emprunté. *)
+fun local_port (value : borrow listener) : int =
+    raw_net.local_port_fd (value.fd)
+
+(* Accepte une connexion. Le flux rendu est Linear.
+   - `value` : listener emprunté. *)
+fun accept (value : borrow listener) : stream result =
+    case raw_net.accept_fd (value.fd, borrow "Net.accept") of
+        Error (message) => Error (message)
+      | Ok (connection) => Ok (internal_stream (connection))
+
+(* Ouvre une connexion loopback. Le flux rendu est Linear.
+   - `port` : port TCP. *)
+fun connect_loopback (port : int) : stream result =
+    case raw_net.connect_loopback (port, borrow "Net.connect_loopback") of
+        Error (message) => Error (message)
+      | Ok (connection) => Ok (internal_stream (connection))
+
+(* Ferme un listener. Obligatoire : `listener` est Linear.
+   - `value` : listener consommé. *)
+fun close_listener (value : listener) : unit =
+    case value of
+        { inner = inner, fd = _ } => raw_net.close_listener (inner)
+
+(* Ferme un flux. Obligatoire : `stream` est Linear.
+   - `value` : flux consommé. *)
+fun close (value : stream) : unit =
+    case value of
+        { inner = inner, fd = _ } => raw_net.close (inner)
+
+(* Lit le descripteur d'un flux sans le fermer.
+   - `value` : flux emprunté. Ne pas fermer le `int`, ne pas le garder
+   au-delà de la vie du flux. *)
+fun stream_fd (value : borrow stream) : int =
+    value.fd
+
+(* Passe un flux en non-bloquant.
+   - `value` : flux emprunté. *)
+fun set_nonblocking (value : borrow stream) : int =
+    raw_net.set_nonblocking_fd (value.fd)
+
+(* Crée un poller epoll. Linear : `poller_close` est obligatoire.
+   Aucun paramètre. *)
+fun poller_create () : poller result =
+    case raw_net.poller_create (borrow "Net.poller_create") of
+        Error (message) => Error (message)
+      | Ok (value) => Ok (internal_poller (value))
+
+(* Ferme un poller. Obligatoire : `poller` est Linear.
+   - `value` : poller consommé. *)
+fun poller_close (value : poller) : unit =
+    case value of
+        { inner = inner, fd = _ } => raw_net.close_poller (inner)
+
+(* Surveille la lecture d'un flux.
+   - `value` : poller emprunté.
+   - `target` : flux emprunté. *)
+fun watch_read (value : borrow poller, target : borrow stream) : unit result =
+    raw_net.watch_read_fd (value.fd, target.fd, borrow "Net.watch_read")
+
+(* Retire la surveillance d'un flux.
+   - `value` : poller emprunté.
+   - `target` : flux emprunté. *)
+fun unwatch (value : borrow poller, target : borrow stream) : unit result =
+    raw_net.unwatch_fd (value.fd, target.fd, borrow "Net.unwatch")
+
+(* Attend des événements de lecture.
+   - `value` : poller emprunté.
+   - `fds` : tableau des descripteurs prêts, rempli par l'appel.
+   - `events` : tableau des événements, rempli par l'appel.
+   - `maxevents` : nombre maximal d'événements, positif et au plus la
+   longueur des deux tableaux.
+   - `timeout` : délai en millisecondes, négatif pour attendre sans limite.
+
+   `EINTR` rend `Ok 0` : aucun événement, l'appelant peut réessayer. *)
+fun wait
+    (value : borrow poller, fds : int32 array, events : int32 array,
+     maxevents : int, timeout : int) : int result =
+    case raw_net.wait_fd
+             (value.fd, fds, events, maxevents, timeout, borrow "Net.wait") of
+        (ready, _, _) => ready

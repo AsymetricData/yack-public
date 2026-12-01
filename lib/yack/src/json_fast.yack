@@ -1,0 +1,378 @@
+import yack/array
+import yack/bytes as byte_array
+import yack/string
+
+extern record ptr_out (size = 8) {
+  value : c_ptr @ 0
+}
+
+extern fun read_raw
+    (data : borrow int8 array, length : int64, flags : int64,
+     out : borrow mut int8 array, outCap : int64,
+     err : borrow mut int8 array, errCap : int64) : int64 =
+    "yack_yyjson_read" from "yyjson"
+extern fun next_id_raw () : int64 = "yack_yyjson_next_id" from "yyjson"
+extern fun panic_raw (message : borrow string) : unit = "yack_yyjson_panic" from "yyjson"
+extern fun doc_free_raw (document : c_ptr) : unit = "yack_yyjson_doc_free" from "yyjson"
+extern fun root_raw (document : c_ptr) : c_ptr = "yack_yyjson_root" from "yyjson"
+extern fun type_raw (node : c_ptr) : int = "yack_yyjson_type" from "yyjson"
+extern fun bool_raw (node : c_ptr) : int = "yack_yyjson_bool" from "yyjson"
+extern fun is_int_raw (node : c_ptr) : int = "yack_yyjson_is_int" from "yyjson"
+extern fun int_raw (node : c_ptr) : int64 = "yack_yyjson_int" from "yyjson"
+extern fun size_raw (node : c_ptr) : int64 = "yack_yyjson_size" from "yyjson"
+extern fun obj_get_raw (node : c_ptr, name : borrow string) : c_ptr =
+    "yack_yyjson_obj_get" from "yyjson"
+extern fun str_len_raw (node : c_ptr) : int64 = "yack_yyjson_str_len" from "yyjson"
+extern fun str_into_raw
+    (node : c_ptr, buffer : borrow mut int8 array, cap : int64) : int64 =
+    "yack_yyjson_str_into" from "yyjson"
+extern fun number_into_raw
+    (node : c_ptr, buffer : borrow mut int8 array, cap : int64) : int64 =
+    "yack_yyjson_number_into" from "yyjson"
+extern fun arr_iter_new_raw (node : c_ptr) : c_ptr = "yack_yyjson_arr_iter_new" from "yyjson"
+extern fun arr_iter_next_raw (handle : c_ptr) : c_ptr = "yack_yyjson_arr_iter_next" from "yyjson"
+extern fun arr_iter_free_raw (handle : c_ptr) : unit = "yack_yyjson_arr_iter_free" from "yyjson"
+extern fun obj_iter_new_raw (node : c_ptr) : c_ptr = "yack_yyjson_obj_iter_new" from "yyjson"
+extern fun obj_iter_next_raw (handle : c_ptr) : c_ptr = "yack_yyjson_obj_iter_next" from "yyjson"
+extern fun obj_iter_value_raw (handle : c_ptr) : c_ptr = "yack_yyjson_obj_iter_value" from "yyjson"
+extern fun obj_iter_free_raw (handle : c_ptr) : unit = "yack_yyjson_obj_iter_free" from "yyjson"
+
+(* Parsed document.  It owns the input buffer and the yyjson DOM.
+   `close` releases both. *)
+type doc : Linear = { handle : c_ptr, buffer : int8 array, id : int64 }
+
+(* A DOM node.  `owner` is the id of the document that produced it. *)
+type node : Copy = { handle : c_ptr, owner : int64 }
+
+(* One object field: its key and its value, both nodes. *)
+type entry : Copy = { key : node, value : node }
+
+(* Kind of a node. *)
+datatype kind =
+    KindNull
+  | KindBool
+  | KindNumber
+  | KindString
+  | KindArray
+  | KindObject
+  | KindNone
+
+(* Array iterator.  `close` is required. *)
+type array_iter : Linear = { handle : c_ptr, owner : int64 }
+
+(* Object iterator.  `close` is required. *)
+type object_iter : Linear = { handle : c_ptr, owner : int64 }
+
+(* Reject a node that does not come from `document`.
+   - `document` : borrowed document.
+   - `node` : node to check. *)
+fun internal_owner (document : borrow doc, node : node) : unit =
+    if node.owner = document.id then ()
+    else panic_raw (borrow "node used after close or with another document")
+
+(* Reject an iterator that does not come from `document`.
+   - `document` : borrowed document.
+   - `owner` : id carried by the iterator. *)
+fun internal_iter_owner (document : borrow doc, owner : int64) : unit =
+    if owner = document.id then ()
+    else panic_raw (borrow "iterator used after close or with another document")
+
+(* Build a field error message, `<name>: <detail>`.
+   - `name` : field name, borrowed then copied.
+   - `detail` : borrowed failure description. *)
+fun internal_field_error (name : borrow string, detail : borrow string) : string =
+    string.copy (name) ^ (": " ^ string.copy (detail))
+
+(* Parse `length` bytes of `buffer` and take ownership of the buffer.
+   - `buffer` : byte array consumed by the call; it must keep `length` valid
+     bytes.  Parsing does not copy it.
+   - `length` : number of JSON bytes, at most the array length.
+
+   Returns the document, or a `... at byte N` message. *)
+fun parse (buffer : int8 array, length : int) : doc result =
+    if length <= 0 then
+        val _ = buffer
+        in Error ("json: empty input") end
+    else if length > array_length (buffer) then
+        val _ = buffer
+        in Error ("json: length exceeds buffer") end
+    else
+        val out : int8 array = array_make_uninit (8)
+        val err : int8 array = array_make_uninit (256)
+        val status =
+            read_raw (borrow buffer, int_to_int64 (length), 0,
+                      borrow mut out, 8, borrow mut err, 256)
+        in
+            if status <> 0 then
+                val size = int64_to_int (status)
+                in Error (byte_array.to_string_range (borrow err, 0, size)) end
+            else
+                val view : borrow ptr_out = extern_view (borrow out)
+                val handle = view.value
+                in
+                    if c_ptr.is_null (handle) then
+                        val _ = buffer
+                        in Error ("json: parse failed") end
+                    else
+                        val id = next_id_raw ()
+                        in Ok ({ handle = handle, buffer = buffer, id = id }) end
+                end
+        end
+
+(* Release the DOM and the input buffer.
+   - `document` : consumed document; it must not be used afterwards. *)
+fun close (document : doc) : unit =
+    case document of
+        { handle = handle, buffer = buffer, id = id } =>
+            val _ = id
+            val _ = doc_free_raw (handle)
+            val _ = buffer
+            in () end
+
+(* Document root.
+   - `document` : borrowed document, not consumed. *)
+fun root (document : borrow doc) : node =
+    { handle = root_raw (document.handle), owner = document.id }
+
+(* Kind of the node.
+   - `document` : borrowed document.
+   - `node` : node of the document. *)
+fun kind (document : borrow doc, node : node) : kind =
+    val _ = internal_owner (document, node)
+    val code = type_raw (node.handle)
+    in
+        if code = 2 then KindNull
+        else if code = 3 then KindBool
+        else if code = 4 then KindNumber
+        else if code = 5 then KindString
+        else if code = 6 then KindArray
+        else if code = 7 then KindObject
+        else KindNone
+    end
+
+(* Number of array elements or object fields, or `-1` for a scalar.
+   - `document` : borrowed document.
+   - `node` : node of the document. *)
+fun size (document : borrow doc, node : node) : int =
+    val _ = internal_owner (document, node)
+    in int64_to_int (size_raw (node.handle)) end
+
+(* Look up an object field by key.
+   - `document` : borrowed document.
+   - `node` : object of the document.
+   - `name` : key, NUL-terminated by the `extern` boundary.
+
+   Returns the first occurrence, or `None`. *)
+fun field (document : borrow doc, node : node, name : borrow string) : node option =
+    val _ = internal_owner (document, node)
+    val found = obj_get_raw (node.handle, name)
+    in
+        if c_ptr.is_null (found) then None
+        else Some ({ handle = found, owner = node.owner })
+    end
+
+(* Read a signed 64-bit integer.
+   - `document` : borrowed document.
+   - `node` : node of the document. *)
+fun as_int64 (document : borrow doc, node : node) : int64 option =
+    val _ = internal_owner (document, node)
+    in
+        if is_int_raw (node.handle) = 1 then Some (int_raw (node.handle))
+        else None
+    end
+
+(* Read an integer that fits in `int` (signed 32 bits).
+   - `document` : borrowed document.
+   - `node` : node of the document. *)
+fun as_int (document : borrow doc, node : node) : int option =
+    case as_int64 (document, node) of
+        None => None
+      | Some (value) =>
+            val narrowed = int64_to_int_wrapping (value)
+            in
+                if int_to_int64 (narrowed) = value then Some (narrowed)
+                else None
+            end
+
+(* Read a boolean.
+   - `document` : borrowed document.
+   - `node` : node of the document. *)
+fun as_bool (document : borrow doc, node : node) : bool option =
+    val _ = internal_owner (document, node)
+    val code = bool_raw (node.handle)
+    in
+        if code < 0 then None
+        else Some (code = 1)
+    end
+
+(* Return the canonical text of a number, integer or real.
+   - `document` : borrowed document.
+   - `node` : node of the document. *)
+fun as_number_text (document : borrow doc, node : node) : string option =
+    val _ = internal_owner (document, node)
+    val probe : int8 array = array_make_uninit (1)
+    val length =
+        int64_to_int (number_into_raw (node.handle, borrow mut probe, 0))
+    in
+        if length < 0 then None
+        else
+            val buffer : int8 array = array_make_uninit (length + 1)
+            val _ =
+                number_into_raw
+                    (node.handle, borrow mut buffer,
+                     int_to_int64 (length + 1))
+            in Some (byte_array.to_string_range (borrow buffer, 0, length)) end
+    end
+
+(* Read a real by going through the canonical number text.
+   - `document` : borrowed document.
+   - `node` : node of the document. *)
+fun as_float (document : borrow doc, node : node) : float option =
+    case as_number_text (document, node) of
+        None => None
+      | Some (text) => string_to_float (borrow text)
+
+(* Copy a JSON string into a Yack string.
+   - `document` : borrowed document.
+   - `node` : node of the document. *)
+fun as_string (document : borrow doc, node : node) : string option =
+    val _ = internal_owner (document, node)
+    val length = int64_to_int (str_len_raw (node.handle))
+    in
+        if length < 0 then None
+        else
+            val buffer : int8 array = array_make_uninit (length + 1)
+            val _ = str_into_raw (node.handle, borrow mut buffer,
+                                  int_to_int64 (length + 1))
+            in Some (byte_array.to_string_range (borrow buffer, 0, length)) end
+    end
+
+(* `?`-friendly read of a 32-bit integer field.
+   - `document` : borrowed document.
+   - `node` : object of the document.
+   - `name` : field name. *)
+fun int_field (document : borrow doc, node : node, name : borrow string) : int result =
+    case field (document, node, name) of
+        None => Error (internal_field_error (name, borrow "missing"))
+      | Some (value) =>
+            (case as_int (document, value) of
+                 Some (number) => Ok (number)
+               | None => Error (internal_field_error (name, borrow "expected int")))
+
+(* `int_field` for signed 64-bit integers.
+   - `document` : borrowed document.
+   - `node` : object of the document.
+   - `name` : field name. *)
+fun int64_field
+    (document : borrow doc, node : node, name : borrow string) : int64 result =
+    case field (document, node, name) of
+        None => Error (internal_field_error (name, borrow "missing"))
+      | Some (value) =>
+            (case as_int64 (document, value) of
+                 Some (number) => Ok (number)
+               | None => Error (internal_field_error (name, borrow "expected int64")))
+
+(* `?`-friendly read of a boolean field.
+   - `document` : borrowed document.
+   - `node` : object of the document.
+   - `name` : field name. *)
+fun bool_field (document : borrow doc, node : node, name : borrow string) : bool result =
+    case field (document, node, name) of
+        None => Error (internal_field_error (name, borrow "missing"))
+      | Some (value) =>
+            (case as_bool (document, value) of
+                 Some (flag) => Ok (flag)
+               | None => Error (internal_field_error (name, borrow "expected bool")))
+
+(* `?`-friendly read of a real field.
+   - `document` : borrowed document.
+   - `node` : object of the document.
+   - `name` : field name. *)
+fun float_field (document : borrow doc, node : node, name : borrow string) : float result =
+    case field (document, node, name) of
+        None => Error (internal_field_error (name, borrow "missing"))
+      | Some (value) =>
+            (case as_float (document, value) of
+                 Some (number) => Ok (number)
+               | None => Error (internal_field_error (name, borrow "expected number")))
+
+(* `?`-friendly read of a string field.
+   - `document` : borrowed document.
+   - `node` : object of the document.
+   - `name` : field name. *)
+fun string_field
+    (document : borrow doc, node : node, name : borrow string) : string result =
+    case field (document, node, name) of
+        None => Error (internal_field_error (name, borrow "missing"))
+      | Some (value) =>
+            (case as_string (document, value) of
+                 Some (text) => Ok (text)
+               | None => Error (internal_field_error (name, borrow "expected string")))
+
+(* Open an array iterator.
+   - `document` : borrowed document, which must outlive the iteration.
+   - `node` : array of the document. *)
+fun array_iter (document : borrow doc, node : node) : array_iter result =
+    val _ = internal_owner (document, node)
+    val handle = arr_iter_new_raw (node.handle)
+    in
+        if c_ptr.is_null (handle) then Error ("json: expected array")
+        else Ok ({ handle = handle, owner = node.owner })
+    end
+
+(* Next array element, or `None` at the end.
+   - `document` : borrowed document.
+   - `iterator` : iterator opened by `array_iter`. *)
+fun array_next (document : borrow doc, iterator : borrow array_iter) : node option =
+    val _ = internal_iter_owner (document, iterator.owner)
+    val value = arr_iter_next_raw (iterator.handle)
+    in
+        if c_ptr.is_null (value) then None
+        else Some ({ handle = value, owner = iterator.owner })
+    end
+
+(* Release an array iterator.
+   - `iterator` : consumed iterator. *)
+fun array_iter_close (iterator : array_iter) : unit =
+    case iterator of
+        { handle = handle, owner = owner } =>
+            val _ = owner
+            in arr_iter_free_raw (handle) end
+
+(* Open an object iterator.
+   - `document` : borrowed document, which must outlive the iteration.
+   - `node` : object of the document. *)
+fun object_iter (document : borrow doc, node : node) : object_iter result =
+    val _ = internal_owner (document, node)
+    val handle = obj_iter_new_raw (node.handle)
+    in
+        if c_ptr.is_null (handle) then Error ("json: expected object")
+        else Ok ({ handle = handle, owner = node.owner })
+    end
+
+(* Next field of an object, or `None` at the end.
+   - `document` : borrowed document.
+   - `iterator` : iterator opened by `object_iter`. *)
+fun object_next
+    (document : borrow doc, iterator : borrow object_iter) : entry option =
+    val _ = internal_iter_owner (document, iterator.owner)
+    val key = obj_iter_next_raw (iterator.handle)
+    in
+        if c_ptr.is_null (key) then None
+        else
+            val value = obj_iter_value_raw (iterator.handle)
+            in
+                Some ( { key = { handle = key, owner = iterator.owner }
+                       , value = { handle = value, owner = iterator.owner }
+                       }
+                     )
+            end
+    end
+
+(* Release an object iterator.
+   - `iterator` : consumed iterator. *)
+fun object_iter_close (iterator : object_iter) : unit =
+    case iterator of
+        { handle = handle, owner = owner } =>
+            val _ = owner
+            in obj_iter_free_raw (handle) end

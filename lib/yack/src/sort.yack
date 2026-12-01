@@ -1,0 +1,464 @@
+import yack/array
+import yack/list
+import yack/string
+
+(* Échange les entiers de deux indices vérifiés et rend le tableau.
+   - `values` : tableau Affine consommé et rendu après mutation.
+   - `left`, `right` : indices échangés. *)
+fun swap_int (values : int array, left : int, right : int) : int array =
+    val first = array.get_int (&values, left)
+    val second = array.get_int (&values, right)
+    val values = array.set_int (values, left, second)
+    val values = array.set_int (values, right, first)
+    in values end
+
+(* Fait descendre `root` dans le tas max contenu dans `[0, size)`, en échangeant
+   le plus grand de ses fils avec lui tant que l'ordre du tas est violé.
+   - `values` : tableau Affine consommé et rendu après mutation.
+   - `root` : indice de la racine du sous-tas.
+   - `size` : borne exclusive de la partie du tableau qui reste un tas. *)
+fun sift_down_int (values : int array, root : int, size : int) : int array =
+    val child = root + root + 1
+    in
+        if child >= size then
+            values
+        else
+            val child =
+                if child + 1 < size then
+                    if array.get_int (&values, child) <
+                        array.get_int (&values, child + 1) then
+                        child + 1
+                    else
+                        child
+                else
+                    child
+            val parent = array.get_int (&values, root)
+            val largest = array.get_int (&values, child)
+            in
+                if parent >= largest then
+                    values
+                else
+                    val values = array.set_int (values, root, largest)
+                    val values = array.set_int (values, child, parent)
+                    in sift_down_int (values, child, size) end
+            end
+    end
+
+(* Construit le tas max en faisant descendre les racines de droite à gauche.
+   - `values` : tableau Affine consommé et rendu après mutation.
+   - `index` : racine à descendre ; les indices plus grands sont déjà des tas.
+   - `size` : longueur du tableau. *)
+fun heap_build_int (values : int array, index : int, size : int) : int array =
+    if index < 0 then
+        values
+    else
+        heap_build_int (sift_down_int (values, index, size), index - 1, size)
+
+(* Extrait le maximum, le place en `last`, puis restaure le tas sur `[0, last)`.
+   - `values` : tableau Affine consommé et rendu après mutation.
+   - `last` : dernier indice encore occupé par le tas. *)
+fun heap_extract_int (values : int array, last : int) : int array =
+    if last <= 0 then
+        values
+    else
+        val values = swap_int (values, 0, last)
+        val values = sift_down_int (values, 0, last)
+        in heap_extract_int (values, last - 1) end
+
+(* Trie en place un tableau d’entiers par tas et rend le tableau trié.
+   - `values` : tableau Affine consommé puis rendu après mutation. *)
+fun sort_int (values : int array) : int array =
+    val size = array.length (&values)
+    in
+        heap_extract_int
+          (heap_build_int (values, size / 2 - 1, size), size - 1)
+    end
+
+(* Insère `value` à sa place dans une liste d’entiers déjà triée.
+   - `values` : liste Affine consommée ; ses cellules sont reconstruites par
+     déplacement.
+   - `value` : entier inséré.
+
+   Rend une nouvelle liste ordonnée sans modifier une autre copie. *)
+fun insert_int (values : int list, value : int) : int list =
+    case values of
+        Nil => Cons ((value, Nil))
+      | Cons (head, rest) =>
+          if value <= head then
+              Cons ((value, Cons ((head, rest))))
+          else
+              Cons ((head, insert_int (rest, value)))
+
+(* Insère `value` à sa place dans une liste de chaînes déjà triée.
+   - `values` : liste Affine consommée ; ses cellules sont reconstruites par
+     déplacement.
+   - `value` : chaîne déplacée dans la liste triée.
+
+   Compare avec `string.compare` (ordre des octets) et rend une nouvelle liste
+   ordonnée sans modifier une autre copie. *)
+fun insert_string (values : string list, value : string) : string list =
+    case values of
+        Nil => Cons ((value, Nil))
+      | Cons (head, rest) =>
+          if string.compare (borrow value, borrow head) <= 0 then
+              Cons ((value, Cons ((head, rest))))
+          else
+              Cons ((head, insert_string (rest, value)))
+
+(* Retire les `count` premières cellules de `values` et rend leur contenu
+   inversé avec le reste de la liste : `(pli inversé, reste)`.
+   - `values` : liste Affine consommée par le découpage.
+   - `count` : nombre de cellules demandé ; une valeur inférieure ou égale à
+     zéro rend un pli vide et la liste entière.
+   - `acc` : cellules déjà retirées, dans l’ordre inverse.
+
+   Une liste immuable ne se découpe pas en place : les cellules du pli sont
+   reconstruites, une par élément. Le `Cons` qui les reconstruit les inverse
+   du même coup, sans passage supplémentaire, et c’est l’ordre attendu par la
+   fusion, qui sort le plus grand élément en tête de chaque pli. *)
+fun internal_take_reversed
+        (values : 'a list, count : int, acc : 'a list)
+        : 'a list * 'a list =
+    if count <= 0 then
+        (acc, values)
+    else
+        case values of
+            Nil => (acc, Nil)
+          | Cons (value, rest) =>
+                internal_take_reversed (rest, count - 1, Cons ((value, acc)))
+
+(* Longueur d’une liste empruntée, sans la consommer.
+   - `values` : liste empruntée en lecture seule.
+   - `acc` : cellules déjà comptées. *)
+fun internal_length_from (values : borrow 'a list, acc : int) : int =
+    case values of
+        Nil => acc
+      | Cons (_, rest) => internal_length_from (rest, acc + 1)
+
+(* Longueur d’une liste empruntée, sans la consommer.
+   - `values` : liste empruntée en lecture seule. *)
+fun internal_length (values : borrow 'a list) : int =
+    internal_length_from (values, 0)
+
+(* Fusionne deux plis croissants déjà inversés : le plus grand élément de
+   chaque pli est en tête, donc il sort en premier et la liste croissante se
+   construit par `Cons` en empilant les plus grands d’abord.
+   - `left`, `right` : plis croissants inversés, Affine, consommés.
+   - `acc` : éléments déjà sortis (les plus grands), consommés puis rendus.
+
+   À égalité, l’élément du pli droit est empilé d’abord, donc il se retrouve
+   après celui du pli gauche dans le résultat croissant : la fusion est
+   stable. *)
+fun merge_reversed_int
+        (left : int list, right : int list, acc : int list)
+        : int list =
+    case left of
+        Nil => list.reverse_into (right, acc)
+      | Cons (l, restLeft) =>
+            case right of
+                Nil => list.reverse_into (Cons ((l, restLeft)), acc)
+              | Cons (r, restRight) =>
+                    if l > r then
+                        merge_reversed_int
+                          (restLeft, Cons ((r, restRight)), Cons ((l, acc)))
+                    else
+                        merge_reversed_int
+                          (Cons ((l, restLeft)), restRight, Cons ((r, acc)))
+
+(* Un passage de fusion : apparie les plis de largeur `width` et empile chaque
+   pli fusionné, croissant, dans `acc`.
+   - `values` : liste Affine consommée par le passage.
+   - `width` : largeur des plis à fusionner.
+   - `acc` : plis déjà fusionnés, dans l’ordre inverse (le dernier en tête).
+
+   Les plis rendus sont croissants et l’appelant rétablit leur ordre avec
+   `list.concat (list.reverse ...)`. Garder l’ordre des plis est nécessaire :
+   le découpage d’un passage suit des largeurs fixes, et un pli incomplet
+   déplacé en tête décalerait toutes les frontières. *)
+fun merge_pass_int
+        (values : int list, width : int, acc : int list list)
+        : int list list =
+    case values of
+        Nil => acc
+      | Cons (head, rest) =>
+            val (leftRun, rest) =
+                internal_take_reversed (Cons ((head, rest)), width, Nil)
+            val (rightRun, tail) = internal_take_reversed (rest, width, Nil)
+            in
+                merge_pass_int
+                  (tail, width,
+                   merge_reversed_int (leftRun, rightRun, Nil) :: acc)
+            end
+
+(* Enchaîne les passages de fusion jusqu’à ce qu’un seul pli reste : le
+   dernier passage fusionne au plus deux plis et rend donc la liste triée.
+   - `values` : liste Affine consommée, plis croissants dans l’ordre.
+   - `width` : largeur des plis du passage à venir.
+   - `size` : nombre d’éléments de la liste. *)
+fun merge_sort_int_from
+        (values : int list, width : int, size : int)
+        : int list =
+    if width >= size then
+        values
+    else
+        merge_sort_int_from
+          (list.concat (list.reverse (merge_pass_int (values, width, Nil))),
+           width * 2, size)
+
+(* Trie une liste d’entiers par fusion de bas en haut.
+   - `values` : liste Affine consommée ; ses éléments sont déplacés dans la
+     liste rendue. *)
+fun sort_int_list (values : int list) : int list =
+    val size = internal_length (&values)
+    in
+        if size <= 1 then values else merge_sort_int_from (values, 1, size)
+    end
+
+(* Fusionne deux plis croissants de chaînes déjà inversés (`string.compare`,
+   ordre des octets). Même contrat que `merge_reversed_int`.
+   - `left` : premier pli inversé, consommé.
+   - `right` : second pli inversé, consommé.
+   - `acc` : accumulateur inversé, possédé et rendu. *)
+fun merge_reversed_string
+        (left : string list, right : string list, acc : string list)
+        : string list =
+    case left of
+        Nil => list.reverse_into (right, acc)
+      | Cons (l, restLeft) =>
+            case right of
+                Nil => list.reverse_into (Cons ((l, restLeft)), acc)
+              | Cons (r, restRight) =>
+                    if string.compare (&l, &r) > 0 then
+                        merge_reversed_string
+                          (restLeft, Cons ((r, restRight)), Cons ((l, acc)))
+                    else
+                        merge_reversed_string
+                          (Cons ((l, restLeft)), restRight, Cons ((r, acc)))
+
+(* Un passage de fusion des plis de chaînes. Même contrat que
+   `merge_pass_int`.
+   - `values` : liste à découper en plis de largeur `width`.
+   - `width` : largeur courante des plis.
+   - `acc` : plis fusionnés, empilés à l'envers. *)
+fun merge_pass_string
+        (values : string list, width : int, acc : string list list)
+        : string list list =
+    case values of
+        Nil => acc
+      | Cons (head, rest) =>
+            val (leftRun, rest) =
+                internal_take_reversed (Cons ((head, rest)), width, Nil)
+            val (rightRun, tail) = internal_take_reversed (rest, width, Nil)
+            in
+                merge_pass_string
+                  (tail, width,
+                   merge_reversed_string (leftRun, rightRun, Nil) :: acc)
+            end
+
+(* Enchaîne les passages de fusion des chaînes. Même contrat que
+   `merge_sort_int_from`.
+   - `values` : liste partiellement triée, consommée.
+   - `width` : largeur courante des plis.
+   - `size` : longueur totale de la liste. *)
+fun merge_sort_string_from
+        (values : string list, width : int, size : int)
+        : string list =
+    if width >= size then
+        values
+    else
+        merge_sort_string_from
+          (list.concat (list.reverse (merge_pass_string (values, width, Nil))),
+           width * 2, size)
+
+(* Trie une liste de chaînes par fusion de bas en haut, par ordre des octets.
+   - `values` : liste Affine consommée ; ses éléments sont déplacés dans la
+     liste rendue. *)
+fun sort_string_list (values : string list) : string list =
+    val size = internal_length (&values)
+    in
+        if size <= 1 then values else merge_sort_string_from (values, 1, size)
+    end
+
+(* Fusionne deux plis croissants déjà inversés selon `cmp`. Même contrat que
+   `merge_reversed_int` : le plus grand élément sort en premier, et à égalité
+   (`cmp` rend 0) l’élément du pli droit est empilé d’abord, donc la fusion
+   est stable.
+   - `left`, `right` : plis croissants inversés, Affine, consommés.
+   - `acc` : éléments déjà sortis (les plus grands), consommés puis rendus.
+   - `cmp` : comparateur, appelé sur deux emprunts. *)
+fun merge_reversed_by
+        (left : 'a list, right : 'a list, acc : 'a list,
+         cmp : (&'a, &'a) -> int)
+        : 'a list =
+    case left of
+        Nil => list.reverse_into (right, acc)
+      | Cons (l, restLeft) =>
+            case right of
+                Nil => list.reverse_into (Cons ((l, restLeft)), acc)
+              | Cons (r, restRight) =>
+                    if cmp (&l, &r) > 0 then
+                        merge_reversed_by
+                          (restLeft, Cons ((r, restRight)), Cons ((l, acc)), cmp)
+                    else
+                        merge_reversed_by
+                          (Cons ((l, restLeft)), restRight, Cons ((r, acc)), cmp)
+
+(* Un passage de fusion selon `cmp`. Même contrat que `merge_pass_int`.
+   - `values` : liste à découper en plis de largeur `width`, consommée.
+   - `width` : largeur courante des plis.
+   - `acc` : plis fusionnés, empilés à l'envers.
+   - `cmp` : comparateur transmis à la fusion. *)
+fun merge_pass_by
+        (values : 'a list, width : int, acc : 'a list list,
+         cmp : (&'a, &'a) -> int)
+        : 'a list list =
+    case values of
+        Nil => acc
+      | Cons (head, rest) =>
+            val (leftRun, rest) =
+                internal_take_reversed (Cons ((head, rest)), width, Nil)
+            val (rightRun, tail) = internal_take_reversed (rest, width, Nil)
+            in
+                merge_pass_by
+                  (tail, width,
+                   merge_reversed_by (leftRun, rightRun, Nil, cmp) :: acc,
+                   cmp)
+            end
+
+(* Enchaîne les passages de fusion selon `cmp`. Même contrat que
+   `merge_sort_int_from`.
+   - `values` : liste partiellement triée, consommée.
+   - `width` : largeur courante des plis.
+   - `size` : longueur totale de la liste.
+   - `cmp` : comparateur transmis aux passages. *)
+fun merge_sort_by_from
+        (values : 'a list, width : int, size : int, cmp : (&'a, &'a) -> int)
+        : 'a list =
+    if width >= size then
+        values
+    else
+        merge_sort_by_from
+          (list.concat (list.reverse (merge_pass_by (values, width, Nil, cmp))),
+           width * 2, size, cmp)
+
+(* Trie une liste selon un comparateur, par fusion de bas en haut : O(n log n),
+   pile constante, stable (deux éléments égaux gardent leur ordre).
+   - `values` : liste Affine consommée ; ses éléments sont déplacés dans la
+     liste rendue.
+   - `cmp` : `cmp (a, b)` rend un entier négatif si `a` vient avant `b`, positif
+     s’il vient après, `0` s’ils sont égaux. Il reçoit deux emprunts et ne
+     consomme rien. Pour l’ordre décroissant, inverser les arguments :
+     `(a, b) => int.compare (b, a)`. *)
+fun sort_by (values : 'a list, cmp : (&'a, &'a) -> int) : 'a list =
+    val size = internal_length (&values)
+    in
+        if size <= 1 then values else merge_sort_by_from (values, 1, size, cmp)
+    end
+
+(* Fusion de `sort_int_by` : `merge_reversed_by` pour des entiers passés par
+   valeur au comparateur, puisqu’un `&int` ne se relit pas comme `int`.
+   - `left`, `right` : plis croissants inversés, consommés.
+   - `acc` : éléments déjà sortis, consommés puis rendus.
+   - `cmp` : comparateur sur deux entiers. *)
+fun merge_reversed_int_by
+        (left : int list, right : int list, acc : int list,
+         cmp : (int, int) -> int)
+        : int list =
+    case left of
+        Nil => list.reverse_into (right, acc)
+      | Cons (l, restLeft) =>
+            case right of
+                Nil => list.reverse_into (Cons ((l, restLeft)), acc)
+              | Cons (r, restRight) =>
+                    if cmp (l, r) > 0 then
+                        merge_reversed_int_by
+                          (restLeft, Cons ((r, restRight)), Cons ((l, acc)), cmp)
+                    else
+                        merge_reversed_int_by
+                          (Cons ((l, restLeft)), restRight, Cons ((r, acc)), cmp)
+
+(* Un passage de fusion de `sort_int_by`. Même contrat que `merge_pass_by`.
+   - `values` : liste à découper en plis de largeur `width`, consommée.
+   - `width` : largeur courante des plis.
+   - `acc` : plis fusionnés, empilés à l'envers.
+   - `cmp` : comparateur transmis à la fusion. *)
+fun merge_pass_int_by
+        (values : int list, width : int, acc : int list list,
+         cmp : (int, int) -> int)
+        : int list list =
+    case values of
+        Nil => acc
+      | Cons (head, rest) =>
+            val (leftRun, rest) =
+                internal_take_reversed (Cons ((head, rest)), width, Nil)
+            val (rightRun, tail) = internal_take_reversed (rest, width, Nil)
+            in
+                merge_pass_int_by
+                  (tail, width,
+                   merge_reversed_int_by (leftRun, rightRun, Nil, cmp) :: acc,
+                   cmp)
+            end
+
+(* Enchaîne les passages de `sort_int_by`. Même contrat que
+   `merge_sort_by_from`.
+   - `values` : liste partiellement triée, consommée.
+   - `width` : largeur courante des plis.
+   - `size` : longueur totale de la liste.
+   - `cmp` : comparateur transmis aux passages. *)
+fun merge_sort_int_by_from
+        (values : int list, width : int, size : int, cmp : (int, int) -> int)
+        : int list =
+    if width >= size then
+        values
+    else
+        merge_sort_int_by_from
+          (list.concat
+             (list.reverse (merge_pass_int_by (values, width, Nil, cmp))),
+           width * 2, size, cmp)
+
+(* `sort_by` pour une liste d’entiers : le comparateur reçoit les entiers par
+   valeur (Copy), comme `list.borrow_map_int`. Même tri : O(n log n), pile
+   constante, stable.
+   - `values` : liste consommée.
+   - `cmp` : `cmp (a, b)` négatif si `a` vient avant `b`, positif s’il vient
+     après, `0` s’ils sont égaux. Ordre décroissant :
+     `(a, b) => int.compare (b, a)`. *)
+fun sort_int_by (values : int list, cmp : (int, int) -> int) : int list =
+    val size = internal_length (&values)
+    in
+        if size <= 1 then values
+        else merge_sort_int_by_from (values, 1, size, cmp)
+    end
+
+(* Recherche `needle` dans l’intervalle inclus `[low, high]` d’un tableau trié.
+   - `values` : tableau Affine consommé et rendu inchangé dans le couple résultat.
+   - `low` : borne inférieure inclusive.
+   - `high` : borne supérieure inclusive.
+   - `needle` : entier recherché.
+
+   Renvoie `(Some indice, tableau)` si trouvé, sinon `(None, tableau)`. *)
+fun binary_search_int_from (values : int array, low : int, high : int, needle : int) : int option * int array =
+    if low > high then
+        (None, values)
+    else
+        val middle = low + (high - low) / 2
+        val current = array.get_int (borrow values, middle)
+        in
+            if current = needle then
+                (Some (middle), values)
+            else if current < needle then
+                binary_search_int_from (values, middle + 1, high, needle)
+            else
+                binary_search_int_from (values, low, middle - 1, needle)
+        end
+
+(* Recherche un entier dans un tableau trié par recherche binaire.
+   - `values` : tableau Affine consommé puis rendu inchangé dans le couple.
+   - `needle` : entier recherché.
+
+   Renvoie `(Some indice, tableau)` si trouvé, sinon `(None, tableau)`. *)
+fun binary_search_int (values : int array, needle : int) : int option * int array =
+    val size = array.length (borrow values)
+    in
+        binary_search_int_from (values, 0, size - 1, needle)
+    end

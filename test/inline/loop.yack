@@ -1,0 +1,15 @@
+
+
+fun better (best : int option, x : int) : int option =
+    case best of
+        None => Some (x)
+      | Some (b) => if x > b then Some (x) else Some (b)
+
+fun scan (i : int, best : int option) : int option =
+    if i = 1000000 then best
+    else scan (i + 1, better (best, ((i % 1000) * 7919) % 100003))
+
+fun main () =
+    case scan (0, None) of
+        Some (b) => print_string (int_to_string (b))
+      | None => print_string ("none")

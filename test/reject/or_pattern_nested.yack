@@ -1,0 +1,8 @@
+datatype color = Red | Blue
+
+fun bad (c : color) : int =
+    case Some (c) of
+        Some (Red | Blue) => 1
+      | None => 0
+
+fun main () = ()

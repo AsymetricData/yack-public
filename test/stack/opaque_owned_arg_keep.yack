@@ -1,0 +1,15 @@
+
+
+
+
+type keeper = { keep : consume string -> { value : string } }
+
+fun stash (text : string) : { value : string } = { value = text }
+
+fun main () =
+    let val h : keeper = { keep = stash }
+        val keep = h.keep
+        val box = keep (("abc" ^ "def") ^ "ghi")
+        val junk = "0123456789" ^ "abcdefghij"
+    in print_int (string_length (borrow box.value) + string_length (borrow junk) -
+                  string_length (borrow junk)) end

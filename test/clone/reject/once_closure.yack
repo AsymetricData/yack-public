@@ -1,0 +1,5 @@
+fun main () =
+    let val f : !(unit -> int) = u => 7
+        val copy = clone (&f)
+    in print_int (copy (()))
+    end

@@ -1,0 +1,6 @@
+
+
+fun main () =
+    let val value : (4) option = None
+    in case value of None => () | Some _ => ()
+    end

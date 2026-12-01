@@ -1,0 +1,11 @@
+fun f (x : int) : int result = Ok (x)
+
+fun pipeline (x : int) : int result = x
+
+fun g (x : int) : int result =
+    let val a = f (x)?
+        val b = (a |> pipeline)?
+        val c = -(a?)
+        val d = r.field?
+    in Ok (d)
+    end

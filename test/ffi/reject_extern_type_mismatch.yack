@@ -1,0 +1,7 @@
+
+extern type handle_a
+extern type handle_b
+
+fun swap (value : handle_a) : handle_b = value
+
+fun main () : unit = ()

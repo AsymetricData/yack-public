@@ -1,0 +1,27 @@
+
+
+
+
+datatype small = Small of int
+datatype wide = Wide of int * int * int
+
+fun sum_wide (value : wide) : int =
+    case value of
+        Wide (a, b, c) => a + b + c
+
+fun sum_small (value : small) : int =
+    case value of
+        Small (number) => number
+
+fun combine (big : wide, little : small) : int =
+    sum_wide (big) + sum_small (little)
+
+fun step (value : small) : int =
+    case value of
+        Small (n) => combine (Wide ((n, n + 1, n + 2)), Small (n + 10))
+
+fun loop (n : int, acc : int) : int =
+    if n <= 0 then acc
+    else loop (n - 1, acc + step (Small (n)))
+
+fun main () = print_int (loop (10000, 0))

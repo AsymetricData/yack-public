@@ -1,0 +1,16 @@
+
+import yack/bytes
+import yack/json_fast as json
+import yack/string
+
+fun main () =
+    let val buffer = bytes.from_string (borrow "{\"id\":1}")
+        val length = string_length (borrow "{\"id\":1}")
+    in
+        case json.parse (buffer, length) of
+            Error (message) => print_string (message)
+          | Ok (document) =>
+                let val root = json.root (borrow document)
+                    val _ = json.size (borrow document, root)
+                in json.close (document) end
+    end

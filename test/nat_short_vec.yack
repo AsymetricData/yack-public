@@ -1,0 +1,10 @@
+
+
+import yack/vec
+
+fun size (v : int #n vec.vec) : int = #n
+
+fun main () =
+    let val value : int 3 vec.vec = vec.Vec (array_make (0, 3))
+    in print_int (size (value))
+    end

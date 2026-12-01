@@ -1,0 +1,47 @@
+import yack/array
+import yack/bytes
+
+
+
+
+fun main () =
+    let
+        val _ = print_string (int_to_string (0))
+        val _ = print_string (int_to_string (7))
+        val _ = print_string (int_to_string (-7))
+        val _ = print_string (int_to_string (10))
+        val _ = print_string (int_to_string (-10))
+        val _ = print_string (int_to_string (99))
+        val _ = print_string (int_to_string (-99))
+        val _ = print_string (int_to_string (1000))
+        val _ = print_string (int_to_string (2147483647))
+        val _ = print_string (int_to_string (-2147483647))
+        val _ = print_string (int_to_string (-2147483648))
+        val _ = print_string (string_of_int (42))
+        val _ = print_string (string_of_int (-42))
+        val n8 : int8 = 5
+        val z8 : int8 = 0
+        val _ = print_string (int8_to_string (z8 - n8))
+        val n16 : int16 = 300
+        val _ = print_string (int16_to_string (z8 - n16))
+        val _ = print_string (int32_to_string (0 - 2147483647))
+        val _ = print_string (int64_to_string (0))
+        val _ = print_string (int64_to_string (1234567890123))
+        val _ = (case string_to_int64 (borrow "-9223372036854775808") of
+                     None => print_string ("none")
+                   | Some (value) => print_string (int64_to_string (value)))
+        val buf : int8 array = array.make_uninit (32)
+        val p0 = bytes.write_int (borrow buf, 0, 32, -2147483648)
+        val p1 = bytes.write_int (borrow buf, p0, 32, 0)
+        val p2 = bytes.write_int (borrow buf, p1, 32, 123456)
+        val text = bytes.to_string_range (borrow buf, 0, p2)
+        val _ = print_string (text)
+        val tight : int8 array = array.make_uninit (4)
+        val fit = bytes.write_int (borrow tight, 0, 4, 999)
+        val _ = print_int (fit)
+        val full = bytes.to_string_range (borrow tight, 0, 3)
+        val _ = print_string (full)
+        val short = bytes.write_int (borrow tight, 0, 4, 12345)
+        val _ = print_int (short)
+    in print_string ("end")
+    end

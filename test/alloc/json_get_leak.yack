@@ -1,0 +1,67 @@
+
+
+
+import yack/json
+import yack/list
+import yack/string
+
+fun drop_text (text : string) : unit = list.discard_value (text)
+
+fun int_of (value : int option) : int =
+    case value of
+        None => 0
+      | Some (number) => number
+
+fun bool_of (value : bool option) : int =
+    case value of
+        None => 0
+      | Some (flag) => if flag then 1 else 0
+
+fun float_ok (value : float option) : int =
+    case value of
+        None => 0
+      | Some (number) => if number > 1.0 then 1 else 0
+
+fun size_of (value : string option) : int =
+    case value of
+        None => 0
+      | Some (text) =>
+            let val size = string.length (&text)
+                val ignored = drop_text (text)
+            in size end
+
+fun round (text : &string) : int =
+    case json.parse (text) of
+        Error (message) => let val ignored = drop_text (message) in 0 end
+      | Ok (value) =>
+            case json.as_object (value) of
+                Error (message) => let val ignored = drop_text (message) in 0 end
+              | Ok (fields) =>
+                    let
+                        val first = json.get_int (&fields, &"id")
+                        val second = json.get_int (&fields, &"id")
+                        val name = json.get_string (&fields, &"name")
+                        val admin = json.get_bool (&fields, &"admin")
+                        val ratio = json.get_float (&fields, &"ratio")
+                        val absent = json.get_int (&fields, &"absent")
+                        val wrong = json.get_bool (&fields, &"ratio")
+                        val ignored = json.discard_fields (fields)
+                    in
+                        int_of (first) + int_of (second) + size_of (name) +
+                        bool_of (admin) + float_ok (ratio) + int_of (absent) +
+                        bool_of (wrong)
+                    end
+
+fun main () =
+    let
+        val full =
+            "{\"id\":7,\"name\":\"ada\",\"admin\":true,\"ratio\":1.5}"
+        val empty = "{}"
+        val notObject = "[1,2]"
+        val broken = "{\"id\":"
+        val a = round (&full)
+        val b = round (&empty)
+        val c = round (&notObject)
+        val d = round (&broken)
+    in print_int (a + b + c + d)
+    end

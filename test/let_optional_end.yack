@@ -1,0 +1,114 @@
+
+
+
+type box = { v : int }
+
+fun add_one (x : int) : int = x + 1
+
+fun pair_sum (a : int, b : int) : int =
+    let val total = a + b
+    in
+        total
+
+fun in_case (n : int) : int =
+    case n of
+        0 =>
+            let val x = 10
+            in
+                x + 1
+      | _ =>
+          let val y = 20
+          in
+              y + 2
+
+fun in_if (flag : bool) : int =
+    if flag then
+        let val x = 1
+        in
+            x
+    else
+        let val y = 2
+        in
+            y
+
+fun nested (n : int) : int =
+    let
+        val a =
+            let val b = n + 1
+            in
+                b
+    in
+        a * 2
+
+fun with_end (n : int) : int =
+    let val x = n
+    in
+        x + 1
+    end
+
+fun paren (n : int) : int =
+    (let val x = n
+    in
+        x) +
+        1
+
+fun in_arena () : int =
+    arena val x = 40
+        val y = 2
+    in
+        x + y
+
+fun in_contexts () : int =
+    let
+        val a =
+            add_one (
+                let val x = 1
+                in
+                    x
+            )
+        val b =
+            (
+                let val x = 2
+                in
+                    x,
+                3
+            )
+        val c =
+            [
+                let val x = 4
+                in
+                    x,
+                5
+            ]
+        val d =
+            {
+                v = let val x = 6
+                in
+                    x
+            }
+        val e =
+            if true then
+                let val x = 7
+                in
+                    x
+            else
+                0
+        val list_sum =
+            case c of
+                first :: second :: _ => first + second
+              | _ => 0
+    in
+        a + b.0 + b.1 + list_sum + d.v + e
+    end
+
+fun main () =
+    let val a = pair_sum (1, 2)
+        val b = in_case (0) + in_case (5)
+        val c = in_if (true) + in_if (false)
+        val d = nested (3)
+        val e = with_end (4)
+        val f = paren (5)
+        val g = in_arena ()
+        val h = in_contexts ()
+    in
+        print_int (a + b + c + d + e + f + g + h)

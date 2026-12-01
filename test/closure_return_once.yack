@@ -1,0 +1,9 @@
+
+
+fun make (name : string) : !(unit -> unit) =
+    u => print_string (name)
+
+fun main () =
+    let val f = make (string_copy (borrow "returned"))
+    in f (())
+    end

@@ -1,0 +1,6 @@
+[package]
+name = "ext_timeout"
+version = "0.1.0"
+
+[extensions]
+loop = "loop.yack"

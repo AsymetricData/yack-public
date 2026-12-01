@@ -1,0 +1,23 @@
+
+
+
+datatype opened = Opened
+datatype closed = Closed
+datatype 's door : Linear = Door of int
+
+fun open_door (d : closed door) : opened door =
+    case d of Door (n) => Door (n)
+
+fun close_door (d : opened door) : closed door =
+    case d of Door (n) => Door (n)
+
+fun destroy (d : closed door) : unit =
+    case d of Door _ => ()
+
+fun main () =
+    let
+        val door : closed door = Door (7)
+        val opened = open_door (door)
+        val closed = close_door (opened)
+    in destroy (closed)
+    end

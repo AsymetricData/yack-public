@@ -1,0 +1,78 @@
+
+
+
+
+
+fun run_once (f : !(unit -> int)) : int = f (())
+
+fun run_at_most (f : @(unit -> int)) : int = f (())
+
+fun one (u : unit) : int = 1
+
+fun two (u : unit) : int = 2
+
+
+fun module_once () : int = run_once (one)
+
+fun module_at_most () : int = run_at_most (one)
+
+
+fun lambda_once () : int = run_once (u => 2)
+
+fun lambda_at_most () : int = run_at_most (u => 3)
+
+
+fun forward_once (f : @(unit -> int)) : int = run_once (f)
+
+fun forwarded () : int = forward_once (one)
+
+
+
+fun value_call () : int =
+    let
+        val apply_it = run_once
+        val x = apply_it (two)
+    in
+        x
+    end
+
+
+
+
+type plain_handler = { run : (unit -> int) }
+
+fun plain_make (f : (unit -> int)) : plain_handler = { run = f }
+
+fun call_stored (h : plain_handler) : int =
+    let
+        val run = h.run
+    in
+        run_at_most (run)
+    end
+
+fun stored_call () : int = call_stored (plain_make (two))
+
+
+
+fun call_stored_once (h : plain_handler) : int =
+    let
+        val run = h.run
+    in
+        run_once (run)
+    end
+
+fun stored_once_call () : int = call_stored_once (plain_make (two))
+
+fun main () =
+    let
+        val a = module_once ()
+        val b = module_at_most ()
+        val c = lambda_once ()
+        val d = lambda_at_most ()
+        val e = forwarded ()
+        val f = value_call ()
+        val g = stored_call ()
+        val i = stored_once_call ()
+    in
+        print_int (a + b + c + d + e + f + g + i)
+    end

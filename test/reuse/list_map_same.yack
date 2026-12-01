@@ -1,0 +1,16 @@
+
+import yack/list
+
+fun build (n : int, acc : int list) : int list =
+    if n <= 0 then acc
+    else build (n - 1, Cons ((n, acc)))
+
+fun inc (x : int) : int = x + 1
+
+fun main () =
+    let val a = build (10000, Nil)
+        val b = build (10000, Nil)
+        val result = list.map (a, inc)
+        val total = list.length (&result) + list.length (&b)
+    in print_int (total)
+    end

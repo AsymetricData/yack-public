@@ -1,0 +1,9 @@
+
+
+import yack/thread
+
+fun main () =
+    let val t = thread.spawn (u => 42)
+        val n = thread.join (t)
+    in print_int (n)
+    end

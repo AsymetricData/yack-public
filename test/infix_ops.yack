@@ -1,0 +1,34 @@
+import infix_module.{(<+>) as (<++>), op_lt_plus_gt}
+
+
+fun (-|) (a : int, b : int) : int = a - b
+fun (@@) (a : int, b : int) : int = a * 10 + b
+fun (//) (a : int, b : int) : int = a * b
+fun (<+>) (a : int, b : int) : int = a + b
+fun (|?) (value : 'a option, fallback : 'a) : 'a =
+    case value of
+        Some x => x
+      | None => fallback
+
+fun apply (f : (int, int) -> int, a : int, b : int) : int = f (a, b)
+
+fun main () : unit =
+    let
+        val left = 10 -| 3 -| 2
+        val right = 1 @@ 2 @@ 3
+        val mixed = 2 <+> 3 // 4
+        val generic = Some (7) |? 0
+        val fallback = None |? 4
+        val higher = apply ((<+>), 20, 22)
+        val prefix = (<+>) (1, 2)
+        val imported = (<++>) (6, 7)
+        val identifier = op_lt_plus_gt (6, 7)
+        val text =
+            int_to_string (left) ^ "|" ^ int_to_string (right) ^ "|" ^
+            int_to_string (mixed) ^ "|" ^ int_to_string (generic) ^ "|" ^
+            int_to_string (fallback) ^ "|" ^ int_to_string (higher) ^ "|" ^
+            int_to_string (prefix) ^ "|" ^ int_to_string (imported) ^ "|" ^
+            int_to_string (identifier)
+    in
+        print_string (text)
+    end

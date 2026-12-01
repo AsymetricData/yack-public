@@ -1,0 +1,9 @@
+
+
+fun maybe (b : bool, f : @(unit -> unit)) : unit =
+    if b then f (()) else ()
+
+fun main () =
+    let val t = new_token ()
+    in maybe (true, u => consume_token (t))
+    end

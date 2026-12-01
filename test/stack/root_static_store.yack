@@ -1,0 +1,14 @@
+
+
+
+import yack/array
+
+datatype box = Box of int
+
+fun loop (values : box option array, n : int) : int =
+    if n <= 0 then 0
+    else loop (array.set (values, 0, None), n - 1)
+
+fun main () =
+    let val values : box option array = array.push (array.new (), None)
+    in print_int (loop (values, 1000000)) end

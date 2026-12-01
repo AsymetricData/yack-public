@@ -1,0 +1,102 @@
+
+
+type user : Affine = { name : string, age : int }
+
+datatype tree = Leaf | Node of (int * tree * tree)
+
+fun keep_int (value : int) : int = value
+
+fun keep_string (value : string) : int = string_length (borrow value)
+
+fun keep_pair (value : (int * string)) : int =
+    case value of (n, text) => n + string_length (borrow text)
+
+fun keep_user (value : user) : int =
+    case value of { name = name, age = age } =>
+        age + string_length (borrow name)
+
+fun keep_option (value : string option) : int =
+    case value of
+        None => 0
+      | Some (text) => string_length (borrow text)
+
+fun keep_int_list (values : int list) : int =
+    case values of
+        Nil => 0
+      | Cons (value, rest) => value + keep_int_list (rest)
+
+fun keep_string_list (values : string list) : int =
+    case values of
+        Nil => 0
+      | Cons (text, rest) => string_length (borrow text) + keep_string_list (rest)
+
+fun keep_tuple_list (values : (int * string) list) : int =
+    case values of
+        Nil => 0
+      | Cons (pair, rest) =>
+            case pair of
+                (n, text) =>
+                    n + string_length (borrow text) + keep_tuple_list (rest)
+
+fun keep_tree (value : tree) : int =
+    case value of
+        Leaf => 0
+      | Node ((n, left, right)) => n + keep_tree (left) + keep_tree (right)
+
+fun clone_int (value : int) : int =
+    let val copy = clone (&value)
+    in keep_int (value) + keep_int (copy)
+    end
+
+fun clone_string (value : string) : int =
+    let val copy = clone (&value)
+    in keep_string (value) + keep_string (copy)
+    end
+
+fun clone_pair (value : (int * string)) : int =
+    let val copy = clone (&value)
+    in keep_pair (value) + keep_pair (copy)
+    end
+
+fun clone_user (value : user) : int =
+    let val copy = clone (&value)
+    in keep_user (value) + keep_user (copy)
+    end
+
+fun clone_option (value : string option) : int =
+    let val copy = clone (&value)
+    in keep_option (value) + keep_option (copy)
+    end
+
+fun clone_int_list (value : int list) : int =
+    let val copy = clone (&value)
+    in keep_int_list (value) + keep_int_list (copy)
+    end
+
+fun clone_string_list (value : string list) : int =
+    let val copy = clone (&value)
+    in keep_string_list (value) + keep_string_list (copy)
+    end
+
+fun clone_tuple_list (value : (int * string) list) : int =
+    let val copy = clone (&value)
+    in keep_tuple_list (value) + keep_tuple_list (copy)
+    end
+
+fun clone_tree (value : tree) : int =
+    let val copy = clone (&value)
+    in keep_tree (value) + keep_tree (copy)
+    end
+
+fun main () =
+    print_int
+      (clone_int (41) +
+       clone_string ("ab" ^ "cd") +
+       clone_pair ((40, "ab")) +
+       clone_user ({ name = "user", age = 2 }) +
+       clone_option (Some ("text")) +
+       clone_option (None) +
+       clone_int_list (Cons ((1, Cons ((2, Nil))))) +
+       clone_string_list (Cons (("aa", Cons (("bbb", Nil))))) +
+       clone_tuple_list (Cons (((1, "a"), Cons (((2, "bb"), Nil))))) +
+       clone_tree (Node ((1, Node ((2, Leaf, Leaf)), Node ((3, Leaf, Leaf))))))

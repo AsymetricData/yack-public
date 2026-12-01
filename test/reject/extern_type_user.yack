@@ -1,0 +1,4 @@
+
+extern type forbidden_handle
+
+fun main () : unit = ()

@@ -1,0 +1,10 @@
+fun apply (f : int -> int, x : int) : int = f (x)
+
+fun double_twice (k : int) : int =
+    let fun add_k (x : int) : int = x + k
+        val first = apply (add_k, 1)
+        val second = apply (add_k, 2)
+    in first + second
+    end
+
+fun main () = print_int (double_twice (5))

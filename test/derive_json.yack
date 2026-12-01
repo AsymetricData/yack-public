@@ -1,0 +1,64 @@
+
+
+import yack/json
+import yack/string
+
+type user = { id : int, name : string, admin : bool }
+[@@deriving eq, json]
+
+type handmade = { id : int, name : string, admin : bool }
+
+fun handmade_to_json (value : handmade) : json.value =
+    json.object
+        [json.entry ("id", json.int (value.id)),
+         json.entry ("name", json.string (value.name)),
+         json.entry ("admin", json.bool (value.admin))]
+
+fun handmade_from_json (value : json.value) : handmade result =
+    let
+        guard Ok (fields) <- json.as_object (value)
+            else Error ("handmade: expected an object")
+        guard Ok ((id, rest1)) <- json.take_int (fields, &"id")
+            else Error ("handmade: invalid field `id`")
+        guard Ok ((name, rest2)) <- json.take_string (rest1, &"name")
+            else Error ("handmade: invalid field `name`")
+        guard Ok ((admin, rest3)) <- json.take_bool (rest2, &"admin")
+            else Error ("handmade: invalid field `admin`")
+        val ignored = json.discard_fields (rest3)
+    in
+        Ok ({ id = id, name = name, admin = admin })
+    end
+
+fun main () =
+    let
+        val u = { id = 7, name = "alice", admin = false }
+        val encoded = { id = 7, name = "alice", admin = false }
+        val h = { id = 7, name = "alice", admin = false }
+        val derived = json.to_string (user_to_json (encoded))
+        val reference = json.to_string (handmade_to_json (h))
+    in
+        let
+            val _ = print_string (derived)
+            val _ = print_string (reference)
+        in
+            case json.parse (&reference) of
+                Error message => print_string ("FAIL ${message}")
+              | Ok value =>
+                    (case handmade_from_json (value) of
+                        Error message => print_string ("FAIL ${message}")
+                      | Ok handmadeRestored =>
+                            case json.parse (&derived) of
+                                Error message => print_string ("FAIL ${message}")
+                              | Ok derivedValue =>
+                                    (case user_from_json (derivedValue) of
+                                        Error message => print_string ("FAIL ${message}")
+                                      | Ok restored =>
+                                            let
+                                                val same = user_eq (&u, &restored)
+                                                val ignored = handmadeRestored
+                                                val sameCodec = string.equals (&derived, &reference)
+                                            in
+                                                print_string ("roundtrip ${same}/${sameCodec}")
+                                            end))
+        end
+    end

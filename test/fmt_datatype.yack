@@ -1,0 +1,6 @@
+datatype color = Red | Green | Blue of int
+datatype pair = Both | Neither
+datatype one = Only
+datatype ('a, 'b) choice = First of 'a | Second of 'b | Zero
+
+fun main () = ()

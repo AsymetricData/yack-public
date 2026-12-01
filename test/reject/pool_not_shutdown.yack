@@ -1,0 +1,8 @@
+
+
+import yack/pool
+
+fun main () =
+    case pool.create (2) of
+        Error message => print_string (message)
+      | Ok workers => print_string ("unexpected Ok")

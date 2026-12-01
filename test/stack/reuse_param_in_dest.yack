@@ -1,0 +1,25 @@
+
+
+
+
+
+
+
+datatype box = Box of int
+
+fun rebuild (b : box) : box =
+    case b of Box (x) => Box (x + 1)
+
+fun make (n : int) : box =
+    let val local = Box (n * 2)
+    in rebuild (local) end
+
+fun build (n : int, acc : box list) : box list =
+    if n <= 0 then acc else build (n - 1, make (n) :: acc)
+
+fun total (xs : box list, acc : int) : int =
+    case xs of
+        [] => acc
+      | b :: rest => (case b of Box (y) => total (rest, acc + y))
+
+fun main () = print_int (total (build (10000, []), 0))

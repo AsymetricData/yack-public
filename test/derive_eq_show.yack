@@ -1,0 +1,50 @@
+
+
+import yack/string
+
+datatype shape =
+    Circle of int
+  | Rect of int * int
+  | Empty
+[@@deriving eq, show]
+
+type point = {
+    x : int64,
+    y : float
+}
+[@@deriving eq, show]
+
+type user = {
+    id : int,
+    name : string,
+    admin : bool,
+    point : point
+}
+[@@deriving eq, show]
+
+fun main () =
+    let
+        val circle = Circle (2)
+        val rect = Rect ((2, 3))
+        val other = Rect ((2, 4))
+        val empty : shape = Empty
+        val one : shape = Circle (1)
+        val p = { x = int_to_int64 (7), y = 1.5 }
+        val q = { x = int_to_int64 (8), y = 1.5 }
+        val inU = { x = int_to_int64 (7), y = 1.5 }
+        val inV = { x = int_to_int64 (7), y = 1.5 }
+        val u = { id = 1, name = "bob", admin = true, point = inU }
+        val v = { id = 1, name = "bob", admin = true, point = inV }
+    in
+        let val _ = print_string (shape_to_string (&rect))
+            val _ = print_string (shape_to_string (&empty))
+            val _ = print_string (point_to_string (&p))
+            val _ = print_string (user_to_string (&u))
+            val sameShape = shape_eq (&rect, &rect)
+            val otherShape = shape_eq (&rect, &other)
+            val sameUser = user_eq (&u, &v)
+            val otherPoint = point_eq (&p, &q)
+        in
+            print_string ("eq ${sameShape}/${otherShape}/${sameUser}/${otherPoint}")
+        end
+    end

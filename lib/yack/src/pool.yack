@@ -1,0 +1,113 @@
+import yack/channel
+import yack/list
+import yack/thread
+
+(* Tâche possédée par le pool puis par le worker qui l'exécute. *)
+datatype task : Linear = Task of !(unit -> unit)
+
+(* Le pool possède les deux handles du canal et les handles des workers. Un
+   enregistrement monomorphique peut être Linear (contrairement à un
+   enregistrement générique). *)
+type pool : Linear = {
+    sender : int64,
+    receiver : int64,
+    workers : unit thread.thread list
+}
+
+(* Exécute une tâche une fois. *)
+fun run (value : task) : unit =
+    case value of
+        Task body => body (())
+
+(* Corps d'un worker : reçoit jusqu'à la fermeture de l'émetteur, exécute
+   chaque tâche. `handle` est le handle brut partagé (voir l'en-tête). *)
+fun worker_loop (handle : int64) : unit =
+    val node = sys.chan_recv_node (handle)
+    in
+        if node = int_to_int64 (0) then ()
+        else
+            val next : task = sys.chan_take (node)
+            val _ = run (next)
+            in worker_loop (handle) end
+    end
+
+(* Joints les workers, dans l'ordre de la liste. *)
+fun join_all (threads : unit thread.thread list) : unit =
+    case threads of
+        [] => ()
+      | thread_handle :: rest =>
+            val _ = thread.join (thread_handle)
+            in join_all (rest) end
+
+(* Lance `remaining` workers partageant `handle`. *)
+fun spawn_workers (handle : int64, remaining : int,
+                   acc : unit thread.thread list) :
+    unit thread.thread list =
+    if remaining <= 0 then acc
+    else
+        spawn_workers
+            (handle, remaining - 1,
+             thread.spawn (u => worker_loop (handle)) :: acc)
+
+(* Lance `size` workers et rend le pool.
+   - `size` : nombre de workers, entre 1 et 1024.
+   - rend `Error` avec la taille refusée ou le message du canal. *)
+fun create (size : int) : pool result =
+    if size < 1 then
+        Error ("pool.create: size must be >= 1 (got " ^
+               int_to_string (size) ^ ")")
+    else if size > 1024 then
+        Error ("pool.create: size must be <= 1024 (got " ^
+               int_to_string (size) ^ ")")
+    else
+        val pair : (task channel.sender * task channel.receiver) result =
+            channel.create (size * 8)
+        val (tx, rx) = pair?
+        in
+            case tx of
+                channel.Sender sender =>
+                    case rx of
+                        channel.Receiver receiver =>
+                            val workers =
+                                spawn_workers (receiver, size, [])
+                            in
+                                Ok ({ sender = sender,
+                                      receiver = receiver,
+                                      workers = workers })
+                            end
+        end
+
+(* Dépose une tâche. Bloque quand la file du pool est pleine (au plus
+   `8 * size` tâches en attente).
+   - `value` : pool emprunté ; reste utilisable.
+   - `job` : possédée, exécutée par un worker. Si le canal était fermé (bug
+     d'utilisation : `shutdown` consomme le pool), la tâche est exécutée par
+     l'appelant plutôt que perdue. *)
+fun submit_to (sender : int64, job : task) : unit =
+    val node = sys.chan_send_node (sender, job)
+    in
+        if node = int_to_int64 (0) then ()
+        else
+            val rejected : task = sys.chan_take (node)
+            in run (rejected) end
+    end
+
+(* Dépose une tâche sur un pool emprunté. *)
+fun submit (value : &pool, job : task) : unit =
+    submit_to (value.sender, job)
+
+(* Handle brut de l'émetteur, pour un dispatcher qui partage le pool entre
+   plusieurs boucles et garde le pool (Linear) dans son propre scope. Le
+   handle ne doit servir qu'à `submit_to`. *)
+fun sender_handle (value : &pool) : int64 = value.sender
+
+(* Ferme la file, exécute les tâches déjà déposées, joint tous les workers
+   puis libère le canal. Consomme le pool. *)
+fun shutdown (value : pool) : unit =
+    val { sender = sender, receiver = receiver, workers = workers } = value
+    val _ = sys.chan_close_sender (sender)
+    val _ = join_all (workers)
+    val _ = sys.chan_shutdown_receiver (receiver)
+    val _ = sys.chan_release (receiver)
+    in ()
+    end

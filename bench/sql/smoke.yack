@@ -1,0 +1,44 @@
+import sql/Sql
+import yack/sqlite as Sqlite
+
+fun show_row (row : Sql.row) : unit =
+    case row of
+        [] => ()
+      | (name, value) :: rest =>
+          val _ =
+              case value of
+                  Sqlite.Null => print_string (name ^ "=null")
+                | Sqlite.Int number =>
+                    print_string (name ^ "=" ^ int_to_string (number))
+                | Sqlite.Text text => print_string (name ^ "=" ^ text)
+          in
+              show_row (rest)
+          end
+
+fun show_rows (rows : Sql.result) : unit =
+    case rows of
+        [] => ()
+      | row :: rest =>
+          val _ = show_row (row)
+          in
+              show_rows (rest)
+          end
+
+fun main () =
+    case Sqlite.open (":memory:") of
+        Error message => print_string (message)
+      | Ok db =>
+          val _ = Sqlite.exec (borrow db, "create table t(id integer, name text);")
+          val _ = Sqlite.exec (borrow db, "insert into t values (1, 'alice');")
+          val _ = Sqlite.exec (borrow db, "insert into t values (2, 'bob');")
+          val result = Sqlite.query (borrow db, "select id, name from t order by id;")
+          val _ = Sqlite.close (db)
+          in
+              case result of
+                  Error message => print_string (message)
+                | Ok rows =>
+                    val _ = show_rows (rows)
+                    in
+                        ()
+                    end
+          end

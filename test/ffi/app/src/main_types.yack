@@ -1,0 +1,33 @@
+
+
+import ffitest/ffitest
+import yack/bytes
+
+fun print_line (value : int) : unit =
+    let
+        val _ = print_int (value)
+    in
+        ()
+    end
+
+fun main () : unit =
+    let
+        val a = ffitest.f64 (0.0 - 1.5e-300)
+        val b = ffitest.f32_as_f64 (ffitest.f32 (3.25))
+        val _ = print_string (float_to_string (a))
+        val _ = print_string (float_to_string (b))
+
+        val _ = print_line (int64_to_int (ffitest.i8_as_i64 (-128)))
+        val _ = print_line (int64_to_int (ffitest.i8_as_i64 (127)))
+        val _ = print_line (int64_to_int (ffitest.i8_as_i64 (ffitest.i8 (-128))))
+        val _ = print_line (int64_to_int (ffitest.i16_as_i64 (-32768)))
+        val _ = print_line (int64_to_int (ffitest.i16_as_i64 (32767)))
+        val _ = print_line (int64_to_int (ffitest.i16_as_i64 (ffitest.i16 (32766))))
+
+        val buffer : int8 array = array_make (0, 5)
+        val _ = ffitest.fill (&mut buffer)
+        val _ = print_string (bytes.to_string_range (&buffer, 0, 5))
+        val _ = print_int (ffitest.handle_check ())
+    in
+        ()
+    end

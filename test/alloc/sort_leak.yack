@@ -1,0 +1,31 @@
+
+
+
+import yack/array
+import yack/int
+import yack/list
+import yack/sort
+import yack/string
+
+fun fill (values : int array, index : int, size : int) : int array =
+    if index >= size then
+        values
+    else
+        fill
+          (array.set_int (values, index, (index * 37) % 101 - 50),
+           index + 1, size)
+
+fun text_of_int (value : int) : string = int_to_string (value)
+
+fun main () =
+    let val values = fill (array.make (0, 1000), 0, 1000)
+        val sorted = sort.sort_int (values)
+        val arrayTotal = array.sum_int (&sorted)
+        val items = sort.sort_int_list (list.reverse (list.range (0, 300)))
+        val listTotal = list.sum_int (&items)
+        val texts =
+            sort.sort_string_list
+              (list.map (list.reverse (list.range (0, 200)), text_of_int))
+        val joined = string.join (texts, ",")
+    in print_int (arrayTotal + listTotal + string.length (&joined))
+    end

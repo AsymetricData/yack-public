@@ -1,0 +1,27 @@
+
+
+
+
+
+
+
+datatype box = Box of int
+
+fun bump (n : int) : box =
+    let val local = Box (n * 2)
+    in case local of
+           Box (x) => Box (x + 1)
+       end
+
+fun build (n : int, acc : box list) : box list =
+    if n <= 0 then acc
+    else build (n - 1, bump (n) :: acc)
+
+fun total (xs : box list, acc : int) : int =
+    case xs of
+        [] => acc
+      | x :: rest =>
+          (case x of
+               Box (y) => total (rest, acc + y))
+
+fun main () = print_int (total (build (10000, []), 0))

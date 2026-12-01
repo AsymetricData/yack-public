@@ -1,0 +1,8 @@
+[package]
+name = "yack"
+version = "0.1.0"
+
+[native.yyjson]
+sources = ["vendor/yyjson/yack_json_ffi.c", "vendor/yyjson/yyjson.c"]
+include = ["vendor/yyjson"]
+cflags = ["-O2"]

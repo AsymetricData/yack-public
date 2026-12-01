@@ -1,0 +1,21 @@
+
+
+
+
+import yack/list
+import yack/thread
+
+fun make_list (u : unit) : int list = [1, 2, 3]
+
+fun loop (i : int, total : int) : int =
+    if i <= 0 then total
+    else
+        let val t = thread.spawn (make_list)
+            val xs = thread.join (t)
+        in loop (i - 1, total + list.sum_int (&xs))
+        end
+
+fun main () =
+    let val total = loop (100000, 0)
+    in print_int (total)
+    end

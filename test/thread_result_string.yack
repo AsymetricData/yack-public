@@ -1,0 +1,11 @@
+
+
+
+import yack/thread
+
+fun main () =
+    let val name = "closure"
+        val t = thread.spawn (u => name ^ " result")
+        val text = thread.join (t)
+    in print_string (text)
+    end

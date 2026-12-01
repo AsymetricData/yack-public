@@ -1,0 +1,16 @@
+
+
+
+type handler = { on_close : @(unit -> unit) }
+
+fun make (f : !(unit -> unit)) : handler =
+    { on_close = u => f (()) }
+
+fun main () =
+    let
+        val name = string_copy (borrow "x")
+        val once : !(unit -> unit) = u => print_string (name)
+        val h = make (once)
+    in
+        print_int (0)
+    end

@@ -1,0 +1,3 @@
+extern fun bad_library () : int = "clock" from "a b"
+
+fun main () = print_int (bad_library ())

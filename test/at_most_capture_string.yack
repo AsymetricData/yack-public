@@ -1,0 +1,12 @@
+
+
+fun maybe (b : bool, f : @(unit -> string)) : string =
+    if b then f (()) else "none"
+
+fun main () =
+    let val p = "hi"
+        val q = "bye"
+        val first = maybe (true, u => p ^ "!")
+        val second = maybe (false, u => q ^ "?")
+    in print_string (first ^ "|" ^ second)
+    end

@@ -1,0 +1,18 @@
+
+
+
+
+
+fun build (n : int) : int list =
+    if n = 0 then [] else n :: build (n - 1)
+
+fun total (l : int list) : int =
+    case l of
+      [] => 0
+    | value :: rest => value + total (rest)
+
+fun main () =
+    let val l = build (3)
+        val text = int_to_string (total (l) + 1)
+    in print_int (string_length (borrow text))
+    end

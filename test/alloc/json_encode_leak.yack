@@ -1,0 +1,28 @@
+
+
+import yack/json
+import yack/list
+import yack/string
+
+fun drop_text (text : string) : unit = list.discard_value (text)
+
+fun check_round_trip () : int =
+    let
+        val document =
+            json.object
+                [json.entry ("n", json.int (42)),
+                 json.entry ("s", json.string ("a\"b\n")),
+                 json.entry ("xs", json.array [json.int (1), json.null ()])]
+        val text = json.to_string (document)
+    in
+        case json.parse (&text) of
+            Error (message) => let val ignored = drop_text (message) in 0 end
+          | Ok (value) =>
+                let
+                    val size = string.length (&text)
+                    val ignoredValue = json.discard_value (value)
+                    val ignoredText = drop_text (text)
+                in size end
+    end
+
+fun main () = print_int (check_round_trip ())

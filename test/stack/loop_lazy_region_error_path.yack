@@ -1,0 +1,27 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+fun spin (i : int, total : int) : int =
+    if i >= 200000 then total
+    else
+        let val extra =
+                if i % 50000 = 0 then
+                    let val text = int_to_string (i) ^ "!"
+                    in string_length (borrow text)
+                    end
+                else 0
+        in spin (i + 1, total + extra) end
+
+fun main () = print_int (spin (0, 0))

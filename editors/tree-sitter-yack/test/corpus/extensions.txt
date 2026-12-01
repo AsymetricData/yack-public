@@ -1,0 +1,39 @@
+==============================
+Extension points and attributes
+==============================
+
+type user = { id : int } [@@deriving eq, show]
+
+fun main () : unit =
+    print_string ([%embed "a]b.txt"])
+
+---
+
+(source_file
+  (type_declaration
+    name: (identifier)
+    body: (type
+      (record_type
+        (field_declaration
+          name: (identifier)
+          type: (type
+            (primitive_type)))))
+    (attribute
+      name: (identifier)
+      payload: (extension_payload)))
+  (function_declaration
+    name: (identifier)
+    parameters: (parameter_list)
+    return: (type
+      (primitive_type))
+    body: (expression
+      (postfix_expression
+        value: (primary_expression
+          (identifier))
+        arguments: (arguments
+          (expression
+            (postfix_expression
+              value: (primary_expression
+                (extension_point
+                  name: (identifier)
+                  payload: (extension_payload))))))))))

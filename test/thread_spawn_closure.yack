@@ -1,0 +1,15 @@
+
+
+
+
+import yack/thread
+
+fun main () =
+    let
+        val name = string_copy (borrow "closure")
+        val n = 7
+        val t = thread.spawn (u => print_string (name ^ " " ^ int_to_string (n)))
+        val _ = thread.join (t)
+    in
+        ()
+    end

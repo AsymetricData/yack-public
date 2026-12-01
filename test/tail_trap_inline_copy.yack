@@ -1,0 +1,43 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+type cell : Copy = { run : int -> int }
+
+fun bump (n : int) : int = n + 1
+
+fun walk_fun (current : int -> int, remaining : int, acc : int) : int =
+    if remaining <= 0 then acc + current (0)
+    else
+        let val local : cell = { run = bump }
+            val view : borrow cell = borrow local
+        in walk_fun (view.run, remaining - 1, acc + 1)
+        end
+
+fun walk_opt (current : cell option, remaining : int, acc : int) : int =
+    if remaining <= 0 then
+        case current of
+            Some f => let val run = f.run in acc + run (0) end
+          | None => acc
+    else
+        let val local : cell = { run = bump }
+            val view : borrow cell = borrow local
+            val next : cell option = Some ({ run = view.run })
+        in walk_opt (next, remaining - 1, acc + 1)
+        end
+
+fun main () =
+    let val a = walk_fun (bump, 1000, 0)
+        val b = walk_opt (None, 1000, 0)
+    in print_int (a + b)
+    end

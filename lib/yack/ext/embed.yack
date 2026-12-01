@@ -1,0 +1,120 @@
+import yack/ext
+import yack/fs
+import yack/io
+import yack/json
+import yack/list
+import yack/path
+import yack/string
+
+fun decode_path (payload : &string) : string result =
+    val value = json.parse (payload)?
+    val file = json.as_string (value)?
+    in
+        Ok (file)
+    end
+
+fun expand (request : &ext.request) : string result =
+    val payloadText = ext.payload (request)
+    val directory = ext.dir (request)
+    val relative = decode_path (&payloadText)?
+    val fullPath =
+        if path.is_absolute (&relative) then
+            relative
+        else
+            path.join (&directory, &relative)
+    in
+        case io.read_file (&fullPath) of
+            Error message => Error ("embed.expand: cannot read ${fullPath}: ${message}")
+          | Ok contents => Ok (ext.string_literal (&contents))
+    end
+
+(* Découpe le préfixe du littéral en répertoire déjà tapé (`ext/`) et début
+de nom à filtrer.  `prefix` commence par un espace et une guillemet : on
+les retire avant de raisonner sur le chemin. *)
+fun last_slash (text : &string, index, last) : int =
+    if index >= string.length (text) then
+        last
+    else if string.char_at_unchecked (text, index) = 47 then
+        last_slash (text, index + 1, index)
+    else
+        last_slash (text, index + 1, last)
+
+fun path_prefix (prefix : &string) : string =
+    val trimmed = string.trim (prefix)
+    val size = string.length (&trimmed)
+    val start =
+        if size > 0 then
+            if string.char_at_unchecked (&trimmed, 0) = 34 then 1 else 0
+        else
+            0
+    in
+        string.slice (&trimmed, start, size)
+    end
+
+fun entry_completion (
+    base : &string,
+    namePrefix : &string,
+    directory : &string,
+    name : string
+) : ext.completion option =
+    if string.starts_with (&name, namePrefix) then
+        val fullPath = path.join (directory, &name)
+        val isDirectory =
+            case fs.stat (&fullPath) of
+                Ok info =>
+                    (case info.kind of
+                        fs.Directory => true
+                      | _ => false)
+              | Error message => false
+        val relative = string.copy (base) ^ name
+        val insert = string.copy (&relative) ^ (if isDirectory then "/" else "\"")
+        in
+            Some (
+                {
+                    label = relative,
+                    insert = insert,
+                    detail = if isDirectory then "directory" else "file"
+                }
+            )
+        end
+    else
+        None
+
+fun collect_entries (
+    names : string list,
+    base : string,
+    namePrefix : string,
+    directory : string,
+    acc : ext.completion list
+) : ext.completion list =
+    case names of
+        [] => list.reverse (acc)
+      | name :: rest =>
+          val found =
+              case entry_completion (&base, &namePrefix, &directory, name) of
+                  Some item => item :: acc
+                | None => acc
+          in
+              collect_entries (rest, base, namePrefix, directory, found)
+          end
+
+fun complete (request : &ext.request) : ext.completion list =
+    val prefix = ext.prefix (request)
+    val typed = path_prefix (&prefix)
+    val slash = last_slash (&typed, 0, -1)
+    val base = if slash < 0 then "" else string.slice (&typed, 0, slash + 1)
+    val namePrefix =
+        if slash < 0 then
+            typed
+        else
+            string.slice (&typed, slash + 1, string.length (&typed))
+    val directory = ext.dir (request)
+    val fullDirectory =
+        if string.is_empty (&base) then directory else path.join (&directory, &base)
+    in
+        case fs.list_dir (&fullDirectory) of
+            Error message => []
+          | Ok entries => collect_entries (entries, base, namePrefix, fullDirectory, [])
+    end
+
+fun main () : unit = ext.serve_with (expand, complete)

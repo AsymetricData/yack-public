@@ -1,0 +1,32 @@
+
+
+
+
+
+
+
+import yack/list
+import yack/thread
+
+fun worker (i : int) : unit =
+    let
+        val xs = [i, i + 1, i + 2, i + 3, i + 4, i + 5, i + 6, i + 7]
+        val _ = if list.length (&xs) < 0 then print_string ("x") else ()
+    in
+        ()
+    end
+
+fun loop (i : int) : unit =
+    if i <= 0 then ()
+    else
+        let
+            val t = thread.spawn (u => worker (i))
+            val _ = thread.join (t)
+        in
+            loop (i - 1)
+        end
+
+fun main () =
+    let val _ = loop (10000)
+    in print_int (10000)
+    end

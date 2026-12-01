@@ -1,0 +1,7 @@
+
+import yack/ext
+
+fun expand (request : &ext.request) : string result =
+    Ok ("1 + 2")
+
+fun main () : unit = ext.serve (expand)

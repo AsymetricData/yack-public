@@ -1,0 +1,61 @@
+
+
+
+
+
+
+
+
+
+
+
+fun main () : unit =
+    let val values : string map = map_new ()
+        val _ = map_set (values, "0", "seed")
+        val _ = map_set (values, "1", "seed")
+        val _ = map_set (values, "2", "seed")
+        val _ = map_set (values, "3", "seed")
+        val _ = map_set (values, "4", "seed")
+        val _ = map_set (values, "5", "seed")
+        val _ = map_set (values, "6", "seed")
+        val _ = map_set (values, "7", "seed")
+        val _ =
+            arena
+                val _ = map_set (values, "8", "grown")
+                val _ = map_set (values, "9", "grown")
+                val _ = map_set (values, "10", "grown")
+                val _ = map_set (values, "11", "grown")
+                val _ = map_set (values, "12", "grown")
+                val _ = map_set (values, "13", "grown")
+                val _ = map_set (values, "14", "grown")
+                val _ = map_set (values, "15", "grown")
+                val _ = map_set (values, "16", "grown")
+                val _ = map_set (values, "17", "grown")
+                val _ = map_set (values, "18", "grown")
+                val _ = map_set (values, "19", "grown")
+                val _ = map_set (values, "20", "grown")
+                val _ = map_set (values, "21", "grown")
+                val _ = map_set (values, "22", "grown")
+                val _ = map_set (values, "23", "grown")
+            in () end
+
+
+        val junk : string array = array_new ()
+        val _ = array_push (junk, "0123456789abcdef")
+
+        val _ =
+            arena
+                val probe : string map = map_new ()
+                val _ = map_set (probe, "0", "junk")
+                val _ = map_set (probe, "1", "junk")
+                val _ = map_set (probe, "2", "junk")
+                val _ = map_set (probe, "3", "junk")
+                val _ = map_set (probe, "4", "junk")
+                val _ = map_set (probe, "5", "junk")
+                val _ = map_set (probe, "6", "junk")
+                val _ = map_set (probe, "7", "junk")
+            in () end
+    in
+        print_string (string_copy (map_get_borrow (values, "8")) ^ "/" ^
+                      string_copy (array_get_borrow (junk, 0)))
+    end

@@ -1,0 +1,13 @@
+
+
+
+
+datatype once = Once of !(int -> int)
+
+fun main () =
+    let
+        val n = 41
+        val boxed = Once (x => x + n)
+    in
+        case boxed of Once f => print_int (f (1))
+    end

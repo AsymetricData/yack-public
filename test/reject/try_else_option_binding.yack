@@ -1,0 +1,7 @@
+
+fun get () : int option = None
+
+fun check () : int =
+    let val value = get () ?: err => 0
+    in value
+    end

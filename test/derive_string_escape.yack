@@ -1,0 +1,19 @@
+
+
+import yack/string
+
+type user = { name : string }
+[@@deriving show]
+
+datatype sample = Name of string | Empty
+[@@deriving show]
+
+fun main () =
+    let
+        val tricky = "a\"b\\c\nd\te\rf\0g$h\${i}"
+        val word = Name (string.copy (&tricky))
+        val record = { name = tricky }
+    in
+        print_string (
+            "${user_to_string (&record)}\n${sample_to_string (&word)}\n")
+    end

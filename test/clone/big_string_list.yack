@@ -1,0 +1,21 @@
+fun build (n : int, acc : string list) : string list =
+    if n = 0 then acc else build (n - 1, Cons (("x", acc)))
+
+fun stats (values : string list, count : int, chars : int) : (int * int) =
+    case values of
+        Nil => (count, chars)
+      | Cons (text, rest) =>
+            stats (rest, count + 1, chars + string_length (borrow text))
+
+fun main () =
+    let val original = build (1000000, Nil)
+        val copy = clone (&original)
+        val (count1, chars1) = stats (original, 0, 0)
+        val (count2, chars2) = stats (copy, 0, 0)
+        val count_all = count1 + count2
+        val chars_all = chars1 + chars2
+    in
+        let val _ = print_int (count_all)
+        in print_int (chars_all)
+        end
+    end

@@ -1,0 +1,14 @@
+import yack/list
+
+fun head_of (values : borrow int list) : int =
+    case values of
+        [] => 0
+      | v :: _ => v
+
+fun f (values : borrow int list) : int list =
+    list.borrow_map_int (values, e => e + head_of (values))
+
+fun main () =
+  let val l = [1, 2, 3]
+      val values = f (&l)
+  in print_int (list.sum_int (&values)) end

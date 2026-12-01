@@ -1,0 +1,150 @@
+import yack/list
+
+extern fun eventfd_raw (init : int, flags : int) : int = "eventfd"
+
+fun eventfd_flags () : int = 526336
+
+(* Extrémité qui envoie. `clone` ajoute un émetteur, `close_sender` retire
+   le sien ; le dernier émetteur réveille le récepteur bloqué. *)
+datatype 'a sender : Linear = Sender of int64
+
+(* Extrémité qui reçoit. Une seule par canal ; `close_receiver` et `drain`
+   la consomment (le premier sans bloquer, le second après la fin des
+   émetteurs). *)
+datatype 'a receiver : Linear = Receiver of int64
+
+(* Résultat d'un envoi : `Closed v` rend la valeur quand le récepteur est
+   parti, sans laisser le producteur la perdre. *)
+datatype 'a sent = Sent | Closed of 'a
+
+(* Résultat d'une réception non bloquante. *)
+datatype 'a polled = Message of 'a | Empty | Ended
+
+(* Crée un canal d'au moins une place.
+   - `capacity` : nombre maximum de messages en attente.
+   - rend `Error` avec la capacité refusée si elle est < 1. *)
+fun create (capacity : int) : ('a sender * 'a receiver) result =
+    if capacity < 1 then
+        Error ("channel.create: capacity must be >= 1 (got " ^
+               int_to_string (capacity) ^ ")")
+    else
+        val handle =
+            sys.chan_create (int_to_int64 (capacity), int_to_int64 (-1))
+        in Ok ((Sender (handle), Receiver (handle)))
+        end
+
+(* Crée un canal dont une boucle `epoll` peut être réveillée.
+   - `capacity` : nombre maximum de messages en attente.
+   - rend `(sender, receiver, wake_fd)` ; `wake_fd` est le descripteur à
+     surveiller, possédé par le canal (ne pas le fermer).
+   - rend `Error` si la capacité est < 1 ou si l'`eventfd` échoue (`errno`
+     Linux dans le message). *)
+fun create_pollable (capacity : int) :
+    ('a sender * 'a receiver * int) result =
+    if capacity < 1 then
+        Error ("channel.create_pollable: capacity must be >= 1 (got " ^
+               int_to_string (capacity) ^ ")")
+    else
+        val descriptor = eventfd_raw (0, eventfd_flags ())
+        in if descriptor < 0 then
+               val code = sys.errno ()
+               in Error ("channel.create_pollable: eventfd failed (errno " ^
+                         int_to_string (code) ^ ")")
+               end
+           else
+               val handle =
+                   sys.chan_create (int_to_int64 (capacity),
+                                    int_to_int64 (descriptor))
+               in Ok ((Sender (handle), Receiver (handle), descriptor))
+               end
+        end
+
+(* Envoie `value` en bloquant quand la file est pleine.
+   - `s` : émetteur emprunté ; reste utilisable après l'appel.
+   - `value` : possédée, déplacée dans le message ; `Closed` la rend si le
+     récepteur a été fermé. *)
+fun send (s : &'a sender, value : 'a) : 'a sent =
+    case s of
+        Sender handle =>
+            val node = sys.chan_send_node (handle, value)
+            in if node = int_to_int64 (0) then Sent
+               else Closed (sys.chan_take (node))
+            end
+
+(* Reçoit un message en bloquant tant que la file est vide et qu'il reste un
+   émetteur ; rend `None` une fois tous les émetteurs fermés et la file vide.
+   - `r` : récepteur emprunté. *)
+fun recv (r : &'a receiver) : 'a option =
+    case r of
+        Receiver handle =>
+            val node = sys.chan_recv_node (handle)
+            in if node = int_to_int64 (0) then None
+               else Some (sys.chan_take (node))
+            end
+
+(* Reçoit sans jamais bloquer.
+   - `r` : récepteur emprunté. *)
+fun try_recv (r : &'a receiver) : 'a polled =
+    case r of
+        Receiver handle =>
+            val node = sys.chan_try_recv_node (handle)
+            in if node = int_to_int64 (0) then Ended
+               else if node = int_to_int64 (1) then Empty
+               else Message (sys.chan_take (node))
+            end
+
+(* Ajoute un émetteur partageant la même file.
+   - `s` : émetteur emprunté ; le nouveau handle est possédé par l'appelant. *)
+fun clone (s : &'a sender) : 'a sender =
+    case s of
+        Sender handle =>
+            val _ = sys.chan_clone_sender (handle)
+            in Sender (handle)
+            end
+
+(* Retire un émetteur. Le dernier réveille un récepteur bloqué. *)
+fun close_sender (s : 'a sender) : unit =
+    case s of
+        Sender handle => sys.chan_close_sender (handle)
+
+(* Vidage non bloquant de la file après fermeture du récepteur : `acc` est
+   consommée et inversée une seule fois à la fin (AGENTS.md §1). *)
+fun drain_from (handle : int64, acc : 'a list) : 'a list =
+    val node = sys.chan_try_recv_node (handle)
+    in if node = int_to_int64 (0) orelse node = int_to_int64 (1) then
+           list.reverse (acc)
+       else drain_from (handle, sys.chan_take (node) :: acc)
+    end
+
+(* Réception bloquante jusqu'à la fin : `recv` rend `None` seulement quand
+   tous les émetteurs sont fermés et la file est vide. `acc` est consommée
+   et inversée une seule fois à la fin. *)
+fun recv_all (r : &'a receiver, acc : 'a list) : 'a list =
+    case recv (r) of
+        None => list.reverse (acc)
+      | Some value => recv_all (r, value :: acc)
+
+(* Reçoit tous les messages restants, en attendant les émetteurs encore
+   actifs, puis ferme et relâche le récepteur. La liste rendue est dans
+   l'ordre d'envoi. *)
+fun drain (r : 'a receiver) : 'a list =
+    val values = recv_all (&r, [])
+    in case r of
+           Receiver handle =>
+               val _ = sys.chan_shutdown_receiver (handle)
+               val _ = sys.chan_release (handle)
+               in values
+               end
+    end
+
+(* Ferme le récepteur **sans attendre** : plus aucun message n'est accepté,
+   les émetteurs bloqués sont réveillés, les messages déjà en file sont
+   vidés et libérés, puis la référence est relâchée. *)
+fun close_receiver (r : 'a receiver) : unit =
+    case r of
+        Receiver handle =>
+            val _ = sys.chan_shutdown_receiver (handle)
+            val values : 'a list = drain_from (handle, [])
+            val _ = sys.chan_release (handle)
+            in ()
+            end

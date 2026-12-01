@@ -1,0 +1,27 @@
+
+
+datatype ints = Empty | Node of int * ints
+
+fun keep_positive (values : ints, acc : ints) : ints =
+    case values of
+        Empty => acc
+      | Node ((head, tail)) =>
+            if head > 0 then
+                keep_positive (tail, Node ((head, acc)))
+            else
+                keep_positive (tail, acc)
+
+fun build (n : int, acc : ints) : ints =
+    if n <= 0 then acc
+    else build (n - 1, Node ((n - 500, acc)))
+
+fun count (values : ints, acc : int) : int =
+    case values of
+        Empty => acc
+      | Node ((_, tail)) => count (tail, acc + 1)
+
+fun main () =
+    let val values = build (10000, Empty)
+        val kept = keep_positive (values, Empty)
+    in print_int (count (kept, 0))
+    end

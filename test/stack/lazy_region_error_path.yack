@@ -1,0 +1,29 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+fun score (n : int) : int =
+    if n < 0 then
+        let val text = "neg:" ^ int_to_string (n)
+        in string_length (borrow text)
+        end
+    else 7
+
+fun walk (i : int, total : int) : int =
+    if i >= 2000000 then total
+    else
+        let val probe = if i % 2 = 0 then 0 - i - 1 else i
+            val step = score (probe)
+        in walk (i + 1, total + step) end
+
+fun main () = print_int (walk (0, 0))

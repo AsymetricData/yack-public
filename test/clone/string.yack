@@ -1,0 +1,5 @@
+fun main () =
+    let val a = "ab"
+        val b = clone (&a)
+    in print_string (a ^ b)
+    end

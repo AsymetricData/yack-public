@@ -1,0 +1,7 @@
+
+
+fun call_plain (g : unit -> int) : int = g (())
+
+fun pass_at_most (f : @(unit -> int)) : int = call_plain (f)
+
+fun main () = print_int (pass_at_most (x => 1))

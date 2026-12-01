@@ -1,0 +1,4 @@
+fun main () =
+    val resource = new_resource ()
+    in ()
+    end

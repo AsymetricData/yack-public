@@ -1,0 +1,9 @@
+
+
+
+fun tuple (f : !(unit -> int)) : int =
+    let val pair = (f, 1)
+    in case pair of (g, n) => g (()) + n
+    end
+
+fun main () = print_int (tuple (x => 1))

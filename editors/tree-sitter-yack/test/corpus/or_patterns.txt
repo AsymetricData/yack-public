@@ -1,0 +1,109 @@
+==============================
+Or-patterns in a case branch
+==============================
+
+datatype color = Red | Green | Blue
+
+fun label (c : color) : int =
+    case c of
+        Red | Green | Blue => 1
+
+---
+
+(source_file
+  (datatype_declaration
+    (identifier)
+    (constructor_declaration
+      (constructor))
+    (constructor_declaration
+      (constructor))
+    (constructor_declaration
+      (constructor)))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter
+        (pattern
+          (variable_pattern
+            (identifier)))
+        (type
+          (type_identifier
+            (identifier)))))
+    (type
+      (primitive_type))
+    (expression
+      (case_expression
+        (expression
+          (postfix_expression
+            (primary_expression
+              (identifier))))
+        (case_branch
+          (pattern
+            (constructor_pattern
+              (constructor)))
+          (pattern
+            (constructor_pattern
+              (constructor)))
+          (pattern
+            (constructor_pattern
+              (constructor)))
+          (expression
+            (postfix_expression
+              (primary_expression
+                (integer)))))))))
+
+==============================
+Or-pattern with a guard and a branch separator
+==============================
+
+fun classify (n : int) : int =
+    case n of
+        1 | 2 if n > 0 => 10
+      | _ => 20
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter
+        (pattern
+          (variable_pattern
+            (identifier)))
+        (type
+          (primitive_type))))
+    (type
+      (primitive_type))
+    (expression
+      (case_expression
+        (expression
+          (postfix_expression
+            (primary_expression
+              (identifier))))
+        (case_branch
+          (pattern
+            (integer))
+          (pattern
+            (integer))
+          (expression
+            (binary_expression
+              (expression
+                (postfix_expression
+                  (primary_expression
+                    (identifier))))
+              (expression
+                (postfix_expression
+                  (primary_expression
+                    (integer))))))
+          (expression
+            (postfix_expression
+              (primary_expression
+                (integer)))))
+        (case_branch
+          (pattern
+            (wildcard))
+          (expression
+            (postfix_expression
+              (primary_expression
+                (integer)))))))))

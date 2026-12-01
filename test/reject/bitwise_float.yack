@@ -1,0 +1,6 @@
+
+fun main () =
+    let val value = 1.5 land 2
+    in
+        print_int (value)
+    end

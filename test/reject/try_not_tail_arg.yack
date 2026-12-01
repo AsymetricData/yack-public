@@ -1,0 +1,10 @@
+fun f (x : int) : int result = Ok (x)
+
+fun identity (x : int) : int = x
+
+fun run (x : int) : int result =
+    let val y = identity (let val z = f (x)? in z end)
+    in Ok (y)
+    end
+
+fun main () : unit = ()

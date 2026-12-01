@@ -1,0 +1,83 @@
+
+
+import http_server/Server as Http
+import net/Http as NetHttp
+import yack/io
+import yack/os
+import yack/string
+import yack/thread
+
+type state = { count : int }
+
+fun dispatch
+    ( request : consume string
+    , state : consume state
+    , date : borrow string
+    , index : borrow NetHttp.head_index
+    ) : Http.response * state =
+    let
+        val target =
+            string.slice
+                (borrow request, index.target_start,
+                 index.target_start + index.target_len)
+    in
+        ({ status = 200
+         , headers = [("Content-Type", "text/plain")]
+         , body = "threaded"
+         }, { count = 0 })
+    end
+
+fun limits_of (settings : borrow Http.config) : Http.limits =
+    { connections = settings.max_connections
+    , request_bytes = settings.max_request_bytes
+    , response_bytes = settings.max_response_bytes
+    , request_budget = settings.request_budget
+    , request_timeout = settings.request_timeout_ms
+    , idle_timeout = settings.idle_timeout_ms
+    , write_timeout = settings.write_timeout_ms
+    }
+
+fun worker (port : int, limits : Http.limits, unit_value : unit)
+      : unit result =
+    case Http.server_listen
+             (port, true, limits, { run = dispatch }, { count = 0 }) of
+        Error (message) => Error (message)
+      | Ok (value) => Http.serve (value)
+
+fun join (value : unit result thread.thread, first : string option)
+      : string option =
+    case thread.join (value) of
+        Ok (_) => first
+      | Error (message) => Some (message)
+
+fun configured_port () : int =
+    let val text = os.getenv_or ("YACK_HTTP_THREADS_PORT", "18094")
+    in
+        case string_to_int (borrow text) of
+            Some value => value
+          | None => 18094
+    end
+
+fun main () =
+    let
+        val settings = Http.config (configured_port ())
+        val limited = Http.max_connections (settings, 128)
+        val port = limited.port
+        val limits = limits_of (borrow limited)
+        val _ = sys.install_stop_signals ()
+        val one = thread.spawn (u => worker (port, limits, u))
+        val two = thread.spawn (u => worker (port, limits, u))
+        val three = thread.spawn (u => worker (port, limits, u))
+        val four = thread.spawn (u => worker (port, limits, u))
+        val first = join (one, None)
+        val second = join (two, first)
+        val third = join (three, second)
+        val last = join (four, third)
+    in
+        case last of
+            None => ()
+          | Some (message) =>
+                let val _ = io.print_line (borrow message)
+                in os.exit (1)
+                end
+    end

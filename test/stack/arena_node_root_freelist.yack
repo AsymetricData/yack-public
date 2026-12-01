@@ -1,0 +1,36 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+fun pair (text : string) : int * string list = (7, Cons ((text, Nil)))
+
+fun poison () : unit =
+    arena
+        val _ = let val p = pair ("0123456789abcdef") in () end
+    in () end
+
+fun rooted () : string =
+    arena
+        val text =
+            "0123456789abcdef" ^ "0123456789abcdef" ^ "0123"
+    in text end
+
+fun main () : unit =
+    let val _ = poison ()
+        val kept = rooted ()
+        val _ = poison ()
+    in print_string (string_copy (&kept)) end

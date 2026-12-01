@@ -1,0 +1,9 @@
+
+
+fun ignore (f : unit -> unit) : int = 0
+
+fun main () =
+    let val t = new_token ()
+        val _ = ignore (u => consume_token (t))
+    in print_int (7)
+    end

@@ -1,0 +1,19 @@
+fun apply_int (f : int -> int, x : int) : int = f (x)
+
+fun apply_pair (f : (int, int) -> int, a : int, b : int) : int = f (a, b)
+
+fun apply_tuple (f : (int * int) -> int, p : int * int) : int = f (p)
+
+fun main () =
+    let val single = (x : int) => x + 1
+        val tuple = (p : int * int) => p.1
+        val multi = (a : int, b : int) => a + b
+        val plain = x => x * 2
+        val pair = (a, b) => a - b
+    in
+        print_int (
+            single (1) + apply_tuple (tuple, (2, 3)) + multi (4, 5) +
+                apply_int (plain, 6) +
+                apply_pair (pair, 7, 8)
+        )
+    end

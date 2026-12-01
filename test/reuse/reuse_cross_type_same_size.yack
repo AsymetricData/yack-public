@@ -1,0 +1,19 @@
+
+
+
+datatype pair2 = Pair2 of int * int
+datatype big1 = Big1 of int64
+
+fun convert (value : pair2) : big1 =
+    case value of
+        Pair2 ((a, b)) => Big1 (int_to_int64 (a + b))
+
+fun total (value : big1) : int =
+    case value of
+        Big1 (number) => int64_to_int (number)
+
+fun loop (n : int, acc : int) : int =
+    if n <= 0 then acc
+    else loop (n - 1, acc + total (convert (Pair2 ((n, 1)))))
+
+fun main () = print_int (loop (10000, 0))

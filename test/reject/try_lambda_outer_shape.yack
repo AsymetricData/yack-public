@@ -1,0 +1,8 @@
+fun parse (x : int) : int result = Ok (x)
+
+fun run (x : int) : int result =
+    let val g = z => let val w = parse (z)? in w end
+    in Ok (g (1))
+    end
+
+fun main () : unit = ()

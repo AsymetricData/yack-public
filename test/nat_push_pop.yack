@@ -1,0 +1,20 @@
+
+
+
+datatype ('a, #n) vec = Vec of 'a array
+
+fun push (v : (int, #n) vec, x : int) : (int, #n + 1) vec =
+    case v of Vec _ => Vec (array_make (x, 1))
+
+fun pop (v : (int, #n + 1) vec) : (int, #n) vec =
+    case v of Vec values => Vec (values)
+
+fun main () =
+    let
+        val v0 : (int, 0) vec = Vec (array_make (0, 0))
+        val v1 : (int, 1) vec = push (v0, 1)
+        val v2 : (int, 2) vec = push (v1, 2)
+        val v1b : (int, 1) vec = pop (v2)
+        val _ = case v1b of Vec values => array_length (values)
+    in print_int (0)
+    end

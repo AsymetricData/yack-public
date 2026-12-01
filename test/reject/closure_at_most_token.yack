@@ -1,0 +1,9 @@
+
+
+fun main () =
+    let
+        val t = new_token ()
+        val g : @(unit -> unit) = u => consume_token (t)
+    in
+        g (())
+    end

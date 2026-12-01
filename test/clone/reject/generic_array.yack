@@ -1,0 +1,8 @@
+fun dup (value : &'a) : 'a =
+    clone (value)
+
+fun main () =
+    let val values : int array = array_make (0, 3)
+        val copy = dup (&values)
+    in print_int (array_length (copy))
+    end

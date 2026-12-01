@@ -1,0 +1,20 @@
+
+
+import yack/string
+
+type user = { id : int, name : string, admin : bool }
+[@@deriving eq, show]
+
+fun loop (n : int, acc : int) : int =
+    if n = 0 then acc
+    else
+        let
+            val a = { id = n, name = "bob", admin = true }
+            val b = { id = n, name = "bob", admin = true }
+            val text = user_to_string (&a)
+            val same = user_eq (&a, &b)
+        in
+            loop (n - 1, acc + string.length (&text) + (if same then 1 else 0))
+        end
+
+fun main () = print_int (loop (10000, 0))

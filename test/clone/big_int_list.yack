@@ -1,0 +1,20 @@
+fun build (n : int, acc : int list) : int list =
+    if n = 0 then acc else build (n - 1, Cons ((1, acc)))
+
+fun stats (values : int list, count : int, total : int) : (int * int) =
+    case values of
+        Nil => (count, total)
+      | Cons (value, rest) => stats (rest, count + 1, total + value)
+
+fun main () =
+    let val original = build (1000000, Nil)
+        val copy = clone (&original)
+        val (count1, sum1) = stats (original, 0, 0)
+        val (count2, sum2) = stats (copy, 0, 0)
+        val count_all = count1 + count2
+        val sum_all = sum1 + sum2
+    in
+        let val _ = print_int (count_all)
+        in print_int (sum_all)
+        end
+    end

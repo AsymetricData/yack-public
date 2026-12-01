@@ -1,0 +1,40 @@
+
+
+
+
+import yack/array
+import yack/int
+import yack/list
+import yack/sort
+import yack/string
+
+fun next_seed (seed : int) : int =
+    (int.wrapping_add (int.wrapping_mul (seed, 1103515245), 12345)) % 2147483647
+
+fun fill
+        (values : int array, index : int, size : int, seed : int)
+        : int array =
+    if index >= size then
+        values
+    else
+        let val next = next_seed (seed)
+        in
+            fill
+              (array.set_int (values, index, next % 1000 - 500),
+               index + 1, size, next)
+        end
+
+fun text_of_int (value : int) : string = int_to_string (value)
+
+fun main () =
+    let val size = 4096
+        val values = sort.sort_int (fill (array.make (0, size), 0, size, 3))
+        val arrayTotal = array.sum_int (&values)
+        val items = sort.sort_int_list (list.reverse (list.range (0, size)))
+        val listTotal = list.sum_int (&items)
+        val texts =
+            sort.sort_string_list
+              (list.map (list.reverse (list.range (0, 256)), text_of_int))
+        val joined = string.join (texts, ",")
+    in print_int (arrayTotal + listTotal + string.length (&joined))
+    end

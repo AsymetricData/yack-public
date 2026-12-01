@@ -1,0 +1,13 @@
+
+
+
+
+fun main () =
+    let
+        val name = string_copy (borrow "payload")
+        val count = 3
+        val handler : @(unit -> unit) = u => print_string (name)
+        val other : @(int -> int) = n => n + count
+    in
+        print_int (count)
+    end

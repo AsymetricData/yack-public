@@ -1,0 +1,76 @@
+
+
+
+
+datatype color = Red | Orange | Blue
+datatype shape = Circle of int | Square of int
+
+fun warm (c : color) : int =
+    case c of
+        Red | Orange => 1
+      | Blue => 0
+
+fun twice (s : shape) : int =
+    case s of
+        Circle (r) | Square (r) => r * 2
+
+fun number (n : int) : int =
+    case n of
+        1 | 2 | 3 => n * 10
+      | _ => 0
+
+fun word (text : string) : int =
+    case text of
+        "red" | "warm" => 1
+      | _ => 0
+
+fun guarded (n : int) : int =
+    case n of
+        1 | 2 if n > 0 => 100
+      | _ => 0
+
+fun step (n : int) : int result =
+    if n > 1 then Error ("step") else Ok (n + 1)
+
+fun withTry (n : int) : int result =
+    case n of
+        1 | 2 =>
+            let val value = step (n)?
+            in Ok (value * 3)
+            end
+      | _ => Error ("other")
+
+fun listSize (values : int list) : int =
+    case values of
+        [] | [_] => 1
+      | _ => 2
+
+fun show (r : int result) : unit =
+    case r of
+        Ok (n) => print_int (n)
+      | Error (message) => print_string (message)
+
+fun main () =
+    let val _ = print_int (warm (Red))
+        val _ = print_int (warm (Orange))
+        val _ = print_int (warm (Blue))
+        val _ = print_int (twice (Circle (3)))
+        val _ = print_int (twice (Square (4)))
+        val _ = print_int (number (1))
+        val _ = print_int (number (2))
+        val _ = print_int (number (3))
+        val _ = print_int (number (9))
+        val _ = print_int (word ("red"))
+        val _ = print_int (word ("warm"))
+        val _ = print_int (word ("cold"))
+        val _ = print_int (guarded (1))
+        val _ = print_int (guarded (2))
+        val _ = print_int (guarded (3))
+        val _ = show (withTry (1))
+        val _ = show (withTry (2))
+        val _ = show (withTry (9))
+        val _ = print_int (listSize ([]))
+        val _ = print_int (listSize ([7]))
+        val _ = print_int (listSize ([7, 8]))
+    in ()
+    end

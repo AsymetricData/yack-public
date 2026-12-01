@@ -1,0 +1,14 @@
+
+
+
+
+fun build (count : int, acc : int list) : int list =
+    if count = 0 then acc
+    else build (count - 1, Cons ((count, acc)))
+
+fun build_sugar (count : int, acc : int list) : int list =
+    if count = 0 then acc
+    else build_sugar (count - 1, count :: acc)
+
+fun main () =
+    print_int (list_length (build (3, build_sugar (2, Nil))))

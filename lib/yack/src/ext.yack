@@ -1,0 +1,394 @@
+import yack/io
+import yack/json
+import yack/list
+import yack/string
+
+(* Description de la déclaration qui porte un attribut.  V1 : JSON brut,
+   gardé sous forme de texte pour être redécodé par l'extension qui en a
+   besoin (les valeurs JSON sont affine et la requête est empruntée). *)
+datatype decl = Decl of string
+
+(* Une requête du compilateur. Les positions sont 1-based. *)
+type request = {
+    kind : string,
+    name : string,
+    payload : string,
+    file : string,
+    dir : string,
+    line : int,
+    column : int,
+    declared : string list,
+    imports : string list,
+    decl : decl option,
+    prefix : string,
+    cursor : int
+}
+
+fun internal_decl (value : json.value) : decl result = Ok (Decl (json.to_string (value)))
+
+fun decode_string (value : json.value) : string result = json.as_string (value)
+
+fun decode_strings (value : json.value) : string list result =
+    json.decode_list (value, decode_string)
+
+(* Accesseurs explicites : un champ `string` ne se lit pas à travers un
+emprunt, il faut le copier hors de l'enregistrement. *)
+fun kind (request : &request) : string =
+    val {
+        kind = value,
+        name = _,
+        payload = _,
+        file = _,
+        dir = _,
+        line = _,
+        column = _,
+        declared = _,
+        imports = _,
+        decl = _,
+        prefix = _,
+        cursor = _
+    } =
+        request
+    in
+        string.copy (value)
+    end
+
+fun name (request : &request) : string =
+    val {
+        kind = _,
+        name = value,
+        payload = _,
+        file = _,
+        dir = _,
+        line = _,
+        column = _,
+        declared = _,
+        imports = _,
+        decl = _,
+        prefix = _,
+        cursor = _
+    } =
+        request
+    in
+        string.copy (value)
+    end
+
+fun payload (request : &request) : string =
+    val {
+        kind = _,
+        name = _,
+        payload = value,
+        file = _,
+        dir = _,
+        line = _,
+        column = _,
+        declared = _,
+        imports = _,
+        decl = _,
+        prefix = _,
+        cursor = _
+    } =
+        request
+    in
+        string.copy (value)
+    end
+
+fun file (request : &request) : string =
+    val {
+        kind = _,
+        name = _,
+        payload = _,
+        file = value,
+        dir = _,
+        line = _,
+        column = _,
+        declared = _,
+        imports = _,
+        decl = _,
+        prefix = _,
+        cursor = _
+    } =
+        request
+    in
+        string.copy (value)
+    end
+
+fun dir (request : &request) : string =
+    val {
+        kind = _,
+        name = _,
+        payload = _,
+        file = _,
+        dir = value,
+        line = _,
+        column = _,
+        declared = _,
+        imports = _,
+        decl = _,
+        prefix = _,
+        cursor = _
+    } =
+        request
+    in
+        string.copy (value)
+    end
+
+(* Une requête `complete` porte le payload tapé jusqu'au curseur, ainsi que
+   l'offset (en octets) du curseur dans ce payload. *)
+fun prefix (request : &request) : string =
+    val {
+        kind = _,
+        name = _,
+        payload = _,
+        file = _,
+        dir = _,
+        line = _,
+        column = _,
+        declared = _,
+        imports = _,
+        decl = _,
+        prefix = value,
+        cursor = _
+    } =
+        request
+    in
+        string.copy (value)
+    end
+
+fun cursor (request : &request) : int =
+    val {
+        kind = _,
+        name = _,
+        payload = _,
+        file = _,
+        dir = _,
+        line = _,
+        column = _,
+        declared = _,
+        imports = _,
+        decl = _,
+        prefix = _,
+        cursor = value
+    } =
+        request
+    in
+        value
+    end
+
+(* Un item rendu par `complete`.  `insert` remplace le mot en cours du payload. *)
+type completion = { label : string, insert : string, detail : string }
+
+(* Le texte JSON de la déclaration, recopié hors de la requête empruntée. *)
+fun decl (request : &request) : string option =
+    val {
+        kind = _,
+        name = _,
+        payload = _,
+        file = _,
+        dir = _,
+        line = _,
+        column = _,
+        declared = _,
+        imports = _,
+        decl = value,
+        prefix = _,
+        cursor = _
+    } =
+        request
+    in
+        case value of
+            None => None
+          | Some (Decl (text)) => Some (string.copy (text))
+    end
+
+fun imports (request : &request) : string list =
+    val {
+        kind = _,
+        name = _,
+        payload = _,
+        file = _,
+        dir = _,
+        line = _,
+        column = _,
+        declared = _,
+        imports = value,
+        decl = _,
+        prefix = _,
+        cursor = _
+    } =
+        request
+    fun copy_all (values : &string list, acc : string list) : string list =
+        case values of
+            [] => list.reverse (acc)
+          | text :: rest => copy_all (rest, string.copy (text) :: acc)
+    in
+        copy_all (value, [])
+    end
+
+(* Noms déjà déclarés, encapsulés par des virgules pour une recherche sans
+   faux positif sur un préfixe (par exemple `user_eq2`). *)
+fun declared (request : &request) : string =
+    val {
+        kind = _,
+        name = _,
+        payload = _,
+        file = _,
+        dir = _,
+        line = _,
+        column = _,
+        declared = value,
+        imports = _,
+        decl = _,
+        prefix = _,
+        cursor = _
+    } =
+        request
+    fun copy_all (values : &string list, acc : string list) : string list =
+        case values of
+            [] => list.reverse (acc)
+          | text :: rest => copy_all (rest, string.copy (text) :: acc)
+    val names = copy_all (value, [])
+    in
+        ",${string.join (names, ",")},"
+    end
+
+(* Décode la requête champ par champ avec les curseurs `take_*`, afin de ne
+copier aucune sous-partie du document JSON. *)
+fun internal_request (fields : (string, json.value) list) : request result =
+    let
+        guard Ok (kind, afterKind) <- json.take_string (fields, &"kind")
+            else
+            Error ("ext.serve: invalid `kind` field")
+        guard Ok (name, afterName) <- json.take_string (afterKind, &"name")
+            else
+            Error ("ext.serve: invalid `name` field")
+        guard Ok (payload, afterPayload) <- json.take_string (afterName, &"payload")
+            else
+            Error ("ext.serve: invalid `payload` field")
+        guard Ok (file, afterFile) <- json.take_string (afterPayload, &"file")
+            else
+            Error ("ext.serve: invalid `file` field")
+        guard Ok (dir, afterDir) <- json.take_string (afterFile, &"dir")
+            else
+            Error ("ext.serve: invalid `dir` field")
+        guard Ok (line, afterLine) <- json.take_int (afterDir, &"line")
+            else
+            Error ("ext.serve: invalid `line` field")
+        guard Ok (column, afterColumn) <- json.take_int (afterLine, &"column")
+            else
+            Error ("ext.serve: invalid `column` field")
+        guard Ok (maybeDeclared, afterDeclared) <- json.take_option (afterColumn, &"declared", decode_strings)
+            else
+            Error ("ext.serve: invalid `declared` field")
+        val declaredNames =
+            case maybeDeclared of
+                Some values => values
+              | None => []
+        guard Ok (maybeImports, afterImports) <- json.take_option (afterDeclared, &"imports", decode_strings)
+            else
+            Error ("ext.serve: invalid `imports` field")
+        val imports =
+            case maybeImports of
+                Some values => values
+              | None => []
+        guard Ok (decl, afterDecl) <- json.take_option (afterImports, &"decl", internal_decl)
+            else
+            Error ("ext.serve: invalid `decl` field")
+
+        guard Ok (maybePrefix, afterPrefix) <- json.take_option (afterDecl, &"prefix", decode_string)
+            else
+            Error ("ext.serve: invalid `prefix` field")
+        guard Ok (maybeCursor, rest) <- json.take_option (afterPrefix, &"cursor", json.as_int)
+            else
+            Error ("ext.serve: invalid `cursor` field")
+        val unused = json.discard_fields (rest)
+    in
+        Ok (
+            {
+                kind = kind,
+                name = name,
+                payload = payload,
+                file = file,
+                dir = dir,
+                line = line,
+                column = column,
+                declared = declaredNames,
+                imports = imports,
+                decl = decl,
+                prefix =
+                    case maybePrefix of
+                        Some value => value
+                      | None => "",
+                cursor =
+                    case maybeCursor of
+                        Some value => value
+                      | None => 0
+            }
+        )
+    end
+
+fun internal_decode (text : &string) : request result =
+    val root = json.parse (text)?
+    val fields = json.as_object (root)?
+    in
+        internal_request (fields)
+    end
+
+fun internal_respond (result : string result) : unit =
+    val document =
+        case result of
+            Ok source =>
+                json.to_string (
+                    json.object ([json.entry ("ok", json.string (source))])
+                )
+          | Error message =>
+              json.to_string (
+                  json.object ([json.entry ("error", json.string (message))])
+              )
+    in
+        io.print (&document)
+    end
+
+(* Échappe un texte pour en faire un littéral string Yack.  `$` n'est
+échappé que devant `{`, pour ne pas ouvrir une interpolation. *)
+fun string_literal (text : &string) : string = string.quote (text)
+
+fun internal_completion_item (item : completion) : json.value =
+    json.object ([
+        json.entry ("label", json.string (item.label)),
+        json.entry ("insert", json.string (item.insert)),
+        json.entry ("detail", json.string (item.detail))
+    ])
+
+fun internal_respond_completions (items : completion list) : unit =
+    val document = json.to_string (
+        json.object ([json.entry ("items", json.list (items, internal_completion_item))])
+    )
+    in
+        io.print (&document)
+    end
+
+(* `complete` reçoit la requête entière : `prefix` et `cursor` disent où se
+   trouve le curseur dans le payload.  Une extension qui n'implémente pas la
+   complétion utilise `serve`, qui répond `{"items": []}` (rétrocompatible). *)
+fun serve_with
+        (expand : @(&request -> string result),
+         complete : @(&request -> completion list)) : unit =
+    case io.read_all () of
+        Error message => internal_respond (Error (message))
+      | Ok text =>
+          (case internal_decode (&text) of
+              Error message => internal_respond (Error (message))
+            | Ok request =>
+                val requestKind = kind (&request)
+                in
+                    if string.equals (&requestKind, &"complete") then
+                        internal_respond_completions (complete (&request))
+                    else
+                        internal_respond (expand (&request))
+                end)
+
+fun no_completions (request : &request) : completion list = []
+
+fun serve (expand : &request -> string result) : unit =
+    serve_with (expand, no_completions)

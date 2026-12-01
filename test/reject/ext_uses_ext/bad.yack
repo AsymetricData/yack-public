@@ -1,0 +1,3 @@
+
+
+fun main () : unit = print_string ([%env "X"])

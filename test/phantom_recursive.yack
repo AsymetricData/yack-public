@@ -1,0 +1,15 @@
+
+
+
+datatype opened = Opened
+datatype closed = Closed
+datatype 's t = T of 's t option
+
+fun make (u : unit) : opened t = T (None)
+
+fun main () =
+    let val value = make (())
+    in case value of
+           T (None) => print_string ("ok")
+         | T (Some _) => print_string ("bad")
+    end

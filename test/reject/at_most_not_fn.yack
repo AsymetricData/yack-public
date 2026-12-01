@@ -1,0 +1,4 @@
+
+fun bad (x : @int) : int = x
+
+fun main () = print_int (bad (1))

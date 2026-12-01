@@ -1,0 +1,7 @@
+fun apply_once (f : int -> string, x : int) : string = f (x)
+
+fun main () =
+    let val p = "hi"
+        val text = apply_once (y => p ^ int_to_string (y), 7)
+    in print_string (text)
+    end

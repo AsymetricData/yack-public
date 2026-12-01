@@ -1,0 +1,129 @@
+
+
+
+
+
+
+
+
+
+
+
+
+import alpage/Alpage
+import alpage/AppError
+import alpage/Ctx
+import alpage/Reply
+import alpage/Request
+import alpage/Response
+import yack/io
+import yack/json
+import yack/string
+
+type new_todo = { title : string, done : bool } [@@deriving json]
+
+type todo = {
+    id : int,
+    title : string,
+    done : bool
+} [@@deriving json]
+
+datatype priority
+    = Low
+    | Normal
+    | High
+
+fun priority_name (priority : priority) : string =
+    case priority of
+        Low => "low"
+      | Normal => "normal"
+      | High => "high"
+
+
+fun lookup_todo (id : int) : todo option =
+    if id >= 1 && id <= 3 then
+        Some ({ id = id, title = "task ${int_to_string (id)}", done = false })
+    else
+        None
+
+fun parse_id (text : &string) : int option = string_to_int (text)
+
+fun decode_new_todo (body : &string) : new_todo result =
+    case json.parse (body) of
+        Error message => Error (message)
+      | Ok value => new_todo_from_json (value)
+
+
+fun list_todos (ctx : Ctx.t, request : consume Request.t) : Reply.t =
+    val first = lookup_todo (1)
+    val second = lookup_todo (2)
+    in
+        case (first, second) of
+            (Some a, Some b) =>
+                val document = json.array ([todo_to_json (a), todo_to_json (b)])
+                in
+                    Reply.ok (Response.json (json.to_string (document)))
+          | _ => Reply.fail (AppError.internal ("seed data is broken"))
+
+
+
+
+fun get_todo (ctx : Ctx.t, request : consume Request.t) : Reply.t =
+    val raw = Request.query (&request, "id")?
+    val id = parse_id (&raw)?
+    val found = lookup_todo (id)?
+    in
+        Reply.ok (Response.json (json.to_string (todo_to_json (found))))
+
+
+
+
+fun whoami (ctx : Ctx.t, request : consume Request.t) : Reply.t =
+    val name =
+        Request.header (&request, "x-user") ?: Reply.fail (
+            AppError.bad_request ("missing x-user header")
+        )
+    val document =
+        json.object ([json.entry ("greeting", json.string ("hello, ${name}"))])
+    in
+        Reply.ok (Response.json (json.to_string (document)))
+
+
+fun priorities (ctx : Ctx.t, request : consume Request.t) : Reply.t =
+    val names =
+        json.array (
+            [
+                json.string (priority_name (Low)),
+                json.string (priority_name (Normal)),
+                json.string (priority_name (High))
+            ]
+        )
+    in
+        Reply.ok (Response.json (json.to_string (names)))
+
+
+
+
+fun create_todo (ctx : Ctx.t, request : consume Request.t) : Reply.t =
+    val body = Request.body (&request)
+    val input =
+        decode_new_todo (&body) ?: err => Reply.fail (AppError.bad_request (err))
+    val { title = title, done = done } = input
+    val todo = { id = 4, title = title, done = done }
+    val response =
+        Response.with_status (Response.json (json.to_string (todo_to_json (todo))), 201)
+    in
+        Reply.ok (response)
+
+fun application () : Alpage.t =
+    Alpage.new ()
+    |> Alpage.get ("/todos", list_todos)
+    |> Alpage.get ("/whoami", whoami)
+    |> Alpage.get ("/priorities", priorities)
+    |> Alpage.post ("/todos", create_todo)
+    |> Alpage.get ("/todo", get_todo)
+
+fun main () =
+    case Alpage.run (application (), Alpage.config (18097)) of
+        Ok _ => ()
+      | Error message => io.print_line (borrow message)

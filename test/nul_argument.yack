@@ -1,0 +1,36 @@
+
+import yack/file
+import yack/fs
+import yack/net
+
+fun show_info (value : fs.info result) : unit =
+    case value of
+        Error (message) => print_string (message)
+      | Ok (_) => print_string ("unexpected stat")
+
+fun show_addresses (value : string list result) : unit =
+    case value of
+        Error (message) => print_string (message)
+      | Ok (_) => print_string ("unexpected resolve")
+
+fun main () : unit =
+    let
+        val opened = file.open (&"a\000b", file.Read)
+        val _ =
+            case opened of
+                Error (message) => print_string (message)
+              | Ok (handle) =>
+                    let val _ = file.close (handle)
+                    in print_string ("unexpected open") end
+        val _ = show_info (fs.stat (&"a\000b"))
+        val _ = show_addresses (net.resolve (&"a\000b"))
+        val connected = net.connect (&"a\000b", 80)
+        val _ =
+            case connected of
+                Error (message) => print_string (message)
+              | Ok (connection) =>
+                    let val _ = net.close (connection)
+                    in print_string ("unexpected connect") end
+    in
+        ()
+    end

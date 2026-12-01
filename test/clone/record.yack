@@ -1,0 +1,11 @@
+type pair : Affine = { a : int, b : string }
+
+fun use (p : pair) : int =
+    case p of
+        { a = n, b = s } => n + string_length (borrow s)
+
+fun main () =
+    let val a = { a = 40, b = "ab" }
+        val b = clone (&a)
+    in print_int (use (a) + use (b))
+    end

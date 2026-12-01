@@ -1,0 +1,10 @@
+import yack/file
+
+fun read_text () : string result =
+    let val handle = file.stdout ()
+        val _ = file.sync (borrow handle)?
+        val _ = file.close (handle)
+    in Ok ("ok")
+    end
+
+fun main () : unit = ()

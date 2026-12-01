@@ -1,0 +1,7 @@
+
+import yack/openssl
+
+fun main () =
+    case openssl.sha256 (borrow "abc") of
+        Error (message) => print_string (message)
+      | Ok (digest) => print_string (digest)

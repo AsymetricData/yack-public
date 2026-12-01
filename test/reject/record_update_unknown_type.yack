@@ -1,0 +1,4 @@
+fun main () : unit =
+    let val n = 1
+        val q = { n with x = 2 }
+    in print_int (q.x) end

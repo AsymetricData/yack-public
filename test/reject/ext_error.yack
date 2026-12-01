@@ -1,0 +1,2 @@
+
+fun main () : unit = print_string ([%env "YACK_EXT_TEST_UNDEFINED"])

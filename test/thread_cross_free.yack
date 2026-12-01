@@ -1,0 +1,31 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+import yack/list
+import yack/thread
+
+fun turn (i : int) : unit =
+    let
+        val xs = [i, i + 1, i + 2, i + 3, i + 4, i + 5, i + 6, i + 7]
+        val t = thread.spawn (u => if (val n = list.length (&xs) val _ = list.discard_list (xs) in n end) < 0 then print_string ("x") else ())
+    in
+        thread.join (t)
+    end
+
+fun loop (i : int) : unit =
+    if i <= 0 then () else let val _ = turn (i) in loop (i - 1) end
+
+fun main () =
+    let val _ = loop (100000)
+    in print_int (100000)
+    end

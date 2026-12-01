@@ -1,0 +1,52 @@
+import web/Request
+import web/Response
+import web/Router
+import web/Server
+import yack/io
+import yack/os
+import yack/string
+
+
+
+
+fun home (request : consume Request.t, params : consume (string * string) list) : Response.t =
+    Response.text ("home")
+
+fun hello (request : consume Request.t, params : consume (string * string) list) : Response.t =
+    case Router.param (params, "name") of
+        None => Response.not_found ()
+      | Some name => Response.text ("hello " ^ name)
+
+fun files (request : consume Request.t, params : consume (string * string) list) : Response.t =
+    case Router.param (params, "rest") of
+        None => Response.not_found ()
+      | Some rest => Response.text ("files " ^ rest)
+
+fun nested (request : consume Request.t, params : consume (string * string) list) : Response.t =
+    Response.text ("nested")
+
+fun echo (request : consume Request.t, params : consume (string * string) list) : Response.t =
+    Response.text (Request.body (borrow request))
+
+fun configured_port () : int =
+    let val text = os.getenv_or ("YACK_HTTP_PORT", "18645")
+    in
+        case string_to_int (borrow text) of
+            Some value => value
+          | None => 18645
+    end
+
+fun main () =
+    let val app =
+            Router.new ()
+            |> Router.get ("/", home)
+            |> Router.get ("/hello/:name", hello)
+            |> Router.get ("/files/*", files)
+            |> Router.get ("/a/b/c", nested)
+            |> Router.post ("/echo", echo)
+        val result = Server.run (app, Server.config (configured_port ()))
+    in
+        case result of
+            Ok _ => ()
+          | Error message => io.print_line (borrow message)
+    end

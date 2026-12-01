@@ -1,0 +1,14 @@
+
+
+type handle : Linear = { id : int }
+
+fun close (h : handle) : int =
+    case h of { id = id } => id
+
+fun open_if (flag : bool) : handle option =
+    if flag then Some ({ id = 42 }) else None
+
+fun main () =
+    let val _ = case open_if (true) of Some (h) => print_string (int_to_string (close (h))) | None => print_string ("none")
+    in case open_if (false) of Some (h) => print_string (int_to_string (close (h))) | None => print_string ("none")
+    end

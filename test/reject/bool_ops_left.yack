@@ -1,0 +1,4 @@
+
+fun main () =
+    let val _ = 1 && true
+    in () end

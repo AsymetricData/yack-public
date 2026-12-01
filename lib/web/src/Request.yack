@@ -1,0 +1,255 @@
+import net/Http
+import net/Url
+import web/Cookie
+import web/Session
+import yack/string
+
+(* yack/web/Request : requête HTTP possédée, lue par emprunt.
+
+Les accesseurs prennent `borrow t` : lire une requête ne la consomme plus.
+Un handler garde la propriété, lit autant de fois qu'il veut, puis laisse la
+requête se libérer une seule fois à la fin. `with_session` reste un
+reconstructeur possédé.
+
+La requête ne garde que le texte brut et des offsets. Method, path, query,
+headers, cookies et body sont découpés à la demande : un handler qui ne lit
+que `?name=` ne paie ni la liste des en-têtes ni celle des cookies. *)
+type t : Affine = {
+    raw : string,
+    method_start : int,
+    method_len : int,
+    target_start : int,
+    target_len : int,
+    header_start : int,
+    header_len : int,
+    body_start : int,
+    body_length : int,
+    cookie_start : int,
+    cookie_len : int,
+    session_id : string option,
+    session_data : string
+}
+
+(* Analyse une requête HTTP brute sans découper les champs optionnels. *)
+fun parse (text : string) : t =
+    case Http.parse_request (text) of
+        {
+            text = raw,
+            method_start = method_start,
+            method_len = method_len,
+            target_start = target_start,
+            target_len = target_len,
+            version_start = _version_start,
+            version_len = _version_len,
+            header_start = header_start,
+            header_len = header_len
+        } =>
+            val session_name = "yack_sid"
+            val cookie_name = "cookie"
+            val session_id =
+                val cookie_header =
+                    Http.find_header_in_range
+                        ( borrow raw
+                        , header_start
+                        , header_start + header_len
+                        , borrow cookie_name
+                        )
+                in
+                    case cookie_header of
+                        None => None
+                      | Some value =>
+                            Cookie.find_in_header
+                                (borrow session_name, borrow value)
+                end
+            in
+                {
+                    raw = raw,
+                    method_start = method_start,
+                    method_len = method_len,
+                    target_start = target_start,
+                    target_len = target_len,
+                    header_start = header_start,
+                    header_len = header_len,
+                    body_start = header_start + header_len + 2,
+                    body_length = -1,
+                    cookie_start = -2,
+                    cookie_len = 0,
+                    session_id = session_id,
+                    session_data = ""
+                }
+            end
+
+(* Requête construite depuis l'index calculé par le serveur pendant la
+   normalisation : ni la ligne de requête ni l'en-tête `Cookie` ne sont
+   relus. Les sentinelles de `parse` restent valables pour un texte analysé
+   localement (`cookie_start = -2` : à chercher). *)
+fun parse_indexed (text : string, index : borrow Http.head_index) : t =
+    val session_name = "yack_sid"
+    val session_id =
+        if index.cookie_start >= 0 then
+            Cookie.find_in_header_range
+                ( borrow session_name
+                , borrow text
+                , index.cookie_start
+                , index.cookie_start + index.cookie_len
+                )
+        else None
+    in
+        {
+            raw = text,
+            method_start = index.method_start,
+            method_len = index.method_len,
+            target_start = index.target_start,
+            target_len = index.target_len,
+            header_start = index.header_start,
+            header_len = index.header_len,
+            body_start = index.body_start,
+            body_length = index.content_length,
+            cookie_start = index.cookie_start,
+            cookie_len = index.cookie_len,
+            session_id = session_id,
+            session_data = ""
+        }
+    end
+
+(* Remplace les données de session, après chargement par le serveur. *)
+fun with_session (
+    request : t,
+    session_id : string option,
+    session_data : string
+) : t =
+    case request of
+        {
+            raw = raw,
+            method_start = method_start,
+            method_len = method_len,
+            target_start = target_start,
+            target_len = target_len,
+            header_start = header_start,
+            header_len = header_len,
+            body_start = body_start,
+            body_length = body_length,
+            cookie_start = cookie_start,
+            cookie_len = cookie_len,
+            session_id = _old_id,
+            session_data = _old_data
+        } =>
+            {
+                raw = raw,
+                method_start = method_start,
+                method_len = method_len,
+                target_start = target_start,
+                target_len = target_len,
+                header_start = header_start,
+                header_len = header_len,
+                body_start = body_start,
+                body_length = body_length,
+                cookie_start = cookie_start,
+                cookie_len = cookie_len,
+                session_id = session_id,
+                session_data = session_data
+            }
+
+fun method (request : borrow t) : string =
+    case request of
+        { raw = raw, method_start = start, method_len = length } =>
+            string.slice (raw, start, start + length)
+
+fun target (request : borrow t) : string =
+    case request of
+        { raw = raw, target_start = start, target_len = length } =>
+            string.slice (raw, start, start + length)
+
+fun path (request : borrow t) : string =
+    case request of
+        { raw = raw, target_start = start, target_len = length } =>
+            Url.path_in_range (raw, start, start + length)
+
+fun content_length_in
+    (raw : borrow string, start : int, length : int) : int =
+    val name = "content-length"
+    val found =
+        Http.find_header_in_range
+            (raw, start, start + length, borrow name)
+    in
+        case found of
+            None => 0
+          | Some text =>
+                (case string_to_int (borrow text) of
+                     Some value => value
+                   | None => 0)
+    end
+
+fun content_length (request : borrow t) : int =
+    case request of
+        { raw = raw
+        , header_start = start
+        , header_len = length
+        , body_length = known
+        } =>
+            if known >= 0 then known
+            else content_length_in (raw, start, length)
+
+fun body (request : borrow t) : string =
+    case request of
+        { raw = raw, body_start = start } =>
+            val raw_length = string.length (raw)
+            val content_end =
+                start + content_length (request)
+            val body_end =
+                if content_end < raw_length then content_end else raw_length
+            in
+                if start < 0 then
+                    ""
+                else if start > raw_length then ""
+                else
+                    string.slice (raw, start, body_end)
+            end
+
+(* Copie l'identifiant : `option` ne peut pas transporter un emprunt. *)
+fun session_id (request : borrow t) : string option =
+    case request of
+        { session_id = value } =>
+            (case value of
+                 None => None
+               | Some text => Some (string.slice (text, 0, string.length (text))))
+
+fun header (request : borrow t, name : string) : string option =
+    case request of
+        { raw = raw, header_start = start, header_len = length } =>
+            Http.find_header_in_range (raw, start, start + length, borrow name)
+
+fun query (request : borrow t, name : string) : string option =
+    case request of
+        { raw = raw, target_start = start, target_len = length } =>
+            Url.query_value_in_range_option
+                (raw, start, start + length, borrow name)
+
+fun cookie (request : borrow t, name : string) : string option =
+    case request of
+        { raw = raw
+        , header_start = start
+        , header_len = length
+        , cookie_start = cookie_start
+        , cookie_len = cookie_len
+        } =>
+            if cookie_start >= 0 then
+                Cookie.find_in_header_range
+                    (borrow name, raw, cookie_start, cookie_start + cookie_len)
+            else if cookie_start = -1 then None
+            else
+                val header_name = "cookie"
+                val cookie_header =
+                    Http.find_header_in_range
+                        (raw, start, start + length, borrow header_name)
+                in
+                    case cookie_header of
+                        None => None
+                      | Some text =>
+                            Cookie.find_in_header (borrow name, borrow text)
+                end
+
+fun session (request : borrow t, name : string) : string option =
+    case request of
+        { session_data = session_data } =>
+            Session.get (session_data, borrow name)

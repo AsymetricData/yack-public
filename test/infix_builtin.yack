@@ -1,0 +1,5 @@
+
+fun (+) (a : int, b : int) : int = a - b
+
+fun main () : unit =
+    print_int ((+) (1, 2))

@@ -1,0 +1,40 @@
+
+
+
+import yack/channel
+import yack/thread
+
+fun producer (tx : int channel.sender, i : int) : unit =
+    if i > 10000 then channel.close_sender (tx)
+    else
+        let val _ = channel.send (&tx, i)
+        in producer (tx, i + 1)
+        end
+
+fun consume (rx : &int channel.receiver, acc : int) : int =
+    case channel.recv (rx) of
+        None => acc
+      | Some value => consume (rx, acc + value)
+
+fun main () =
+    case channel.create (64) of
+        Error message => print_string (message)
+      | Ok (tx, rx) =>
+            let
+                val s1 = channel.clone (&tx)
+                val s2 = channel.clone (&tx)
+                val s3 = channel.clone (&tx)
+                val s4 = channel.clone (&tx)
+                val _ = channel.close_sender (tx)
+                val t1 = thread.spawn (u => producer (s1, 1))
+                val t2 = thread.spawn (u => producer (s2, 1))
+                val t3 = thread.spawn (u => producer (s3, 1))
+                val t4 = thread.spawn (u => producer (s4, 1))
+                val total = consume (&rx, 0)
+                val _ = thread.join (t1)
+                val _ = thread.join (t2)
+                val _ = thread.join (t3)
+                val _ = thread.join (t4)
+                val _ = channel.close_receiver (rx)
+            in print_int (total)
+            end

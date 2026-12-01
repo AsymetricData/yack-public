@@ -1,0 +1,7 @@
+[package]
+name = "ext_project"
+version = "0.1.0"
+
+[extensions]
+upper = "upper.yack"
+canonical = "canonical.yack"

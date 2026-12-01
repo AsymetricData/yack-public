@@ -1,0 +1,29 @@
+
+
+
+
+
+
+import yack/array
+
+fun put (values : string array, text : string) : string array =
+    let val _ = array_set (values, 0, text)
+    in values
+    end
+
+fun loop (values : string array, n : int) : string array =
+    if n <= 0 then values
+    else loop (put (values, "te" ^ int_to_string (n)), n - 1)
+
+fun noise (n : int) : int =
+    let val text = "zz" ^ int_to_string (n)
+    in string_length (borrow text)
+    end
+
+fun main () =
+    let val values : string array = array_new ()
+        val _ = array_push (values, "x")
+        val values = loop (values, 3)
+        val _ = print_int (noise (9))
+        val _ = print_string ("/")
+    in print_string (array_take (values, 0)) end

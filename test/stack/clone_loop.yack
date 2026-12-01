@@ -1,0 +1,21 @@
+
+
+fun build (n : int, acc : int list) : int list =
+    if n = 0 then acc else build (n - 1, Cons ((1, acc)))
+
+fun count (values : int list, acc : int) : int =
+    case values of
+        Nil => acc
+      | Cons (_, rest) => count (rest, acc + 1)
+
+fun loop (remaining : int, acc : int) : int =
+    if remaining = 0 then acc
+    else
+        let val original = build (100, Nil)
+            val copy = clone (&original)
+            val turn = count (original, 0) + count (copy, 0)
+        in loop (remaining - 1, acc + turn)
+        end
+
+fun main () =
+    print_int (loop (2000, 0))

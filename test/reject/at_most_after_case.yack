@@ -1,0 +1,10 @@
+
+fun twice_case (b : bool, f : @(unit -> int)) : int =
+    let val first =
+            case b of
+                true => f (())
+              | false => 0
+    in first + f (())
+    end
+
+fun main () = print_int (twice_case (true, x => 1))

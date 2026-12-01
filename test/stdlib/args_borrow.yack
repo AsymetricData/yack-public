@@ -1,0 +1,60 @@
+import yack/args
+import yack/string
+
+
+
+
+
+
+fun specs () : args.spec list =
+    [
+        args.Flag (("all", None, "include everything")),
+        args.Flag (("list", None, "list entries")),
+        args.Flag (("verbose", None, "verbose output")),
+        args.Opt (("done", None, "done message", None)),
+        args.Opt (("message", None, "free message", None))
+    ]
+
+fun show_bool (label : string, value : bool) : unit =
+    print_string (label ^ "=" ^ (if value then "true" else "false"))
+
+fun show_option (label : string, value : string option) : unit =
+    case value of
+        None => print_string (label ^ "=-")
+      | Some (text) => print_string (label ^ "=" ^ text)
+
+fun main () =
+    let
+        val argv = ["--all", "--list", "--done=7", "file1", "file2"]
+    in
+        case args.parse (argv, specs ()) of
+            Error (message) => print_string ("error " ^ message)
+          | Ok (parsed) =>
+                let
+                    val _ = show_bool ("all", args.has_flag (&parsed, &"all"))
+                    val _ = show_bool ("all-again", args.has_flag (&parsed, &"all"))
+                    val _ = show_bool ("list", args.has_flag (&parsed, &"list"))
+                    val _ = show_bool ("list-again", args.has_flag (&parsed, &"list"))
+                    val _ = show_bool ("verbose", args.has_flag (&parsed, &"verbose"))
+                    val _ = show_bool ("absent", args.has_flag (&parsed, &"absent"))
+                    val _ = show_option ("done", args.get_option (&parsed, &"done"))
+                    val _ = show_option ("done-again", args.get_option (&parsed, &"done"))
+                    val _ = show_option ("message", args.get_option (&parsed, &"message"))
+                    val _ =
+                        print_string
+                            ("fallback=" ^
+                             args.get_option_or (&parsed, &"message", "none"))
+                    val first = args.positionals (&parsed)
+                    val second = args.positionals (&parsed)
+                    val _ = print_string ("positionals=" ^ string.join (first, ","))
+                    val _ =
+                        print_string
+                            ("positionals-again=" ^ string.join (second, ","))
+                    val _ =
+                        print_string
+                            ("positionals-take=" ^
+                             string.join (args.take_positionals (parsed), ","))
+                in
+                    print_string ("end")
+                end
+    end

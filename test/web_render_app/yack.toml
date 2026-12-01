@@ -1,0 +1,9 @@
+[package]
+name = "web_render_test"
+version = "0.1.0"
+
+[dependencies]
+http_server = { path = "../../lib/http_server" }
+net = { path = "../../lib/net" }
+web = { path = "../../lib/web" }
+yack = { path = "../../lib/yack" }

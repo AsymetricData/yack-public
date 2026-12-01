@@ -1,0 +1,26 @@
+
+
+
+
+
+
+fun spin (n : int, total : int) : int =
+    if n = 0 then total
+    else
+        let
+            val name = string_copy (borrow "payload")
+            val once_name = string_copy (borrow "once")
+            val run : !(unit -> int) =
+                u => string_length (borrow once_name) + n
+            val keep : @(unit -> unit) = u => print_string (name)
+            val called = run (())
+        in
+            if called < 0 then
+                let val used = keep (())
+                in total end
+            else
+                spin (n - 1, total + called - called)
+        end
+
+fun main () =
+    print_int (spin (100000, 0))

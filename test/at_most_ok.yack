@@ -1,0 +1,30 @@
+
+
+
+fun maybe (b : bool, f : @(unit -> int)) : int =
+    if b then f (()) else 0
+
+fun never (f : @(unit -> int)) : int = 0
+
+fun run_once (f : !(unit -> int)) : int = f (())
+
+fun forward_once (f : @(unit -> int)) : int = run_once (f)
+
+fun forward_at_most (f : @(unit -> int)) : int = maybe (true, f)
+
+fun go (n : int, f : @(unit -> int)) : int =
+    if n = 0 then f (()) else go (n - 1, f)
+
+fun one (u : unit) : int = 1
+
+fun main () =
+    let
+        val a = maybe (true, x => 1)
+        val b = maybe (false, x => 2)
+        val c = never (x => 3)
+        val d = forward_once (x => 4)
+        val e = forward_at_most (x => 5)
+        val g = go (3, x => 6)
+        val h = maybe (true, one)
+    in print_int (a + b + c + d + e + g + h)
+    end

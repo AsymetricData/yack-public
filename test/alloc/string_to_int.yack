@@ -1,0 +1,20 @@
+
+
+
+
+
+
+fun convert (text : borrow string) : int =
+    case string_to_int (text) of
+        None => 0
+      | Some (value) => value
+
+fun loop (text : borrow string, remaining : int, acc : int) : int =
+    if remaining <= 0 then acc
+    else loop (text, remaining - 1, acc + convert (text))
+
+fun main () =
+    let val text = "1234"
+        val total = loop (borrow text, 10000, 0)
+    in print_int (total)
+    end

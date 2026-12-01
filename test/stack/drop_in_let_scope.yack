@@ -1,0 +1,25 @@
+
+
+
+
+
+
+
+datatype box = Box of int
+
+fun turn (i : int) : int =
+    let val dead = Box (i * 3)
+        val other = Box (i + 7)
+    in 1 + 2 end
+
+fun run (i : int, acc : int) : int =
+    if i >= 1000 then acc
+    else
+        let val live = Box (i)
+            val noise = turn (i)
+        in
+            case live of
+                Box (x) => run (i + 1, acc + x + noise)
+        end
+
+fun main () = print_int (run (0, 0))

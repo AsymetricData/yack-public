@@ -1,0 +1,16 @@
+
+
+
+
+
+type handler = @(unit -> unit)
+
+fun main () =
+    let
+        val n = 7
+        val xs : handler list = [u => print_int (n)]
+    in
+        case xs of
+            Nil => print_int (0)
+          | h :: rest => h (())
+    end

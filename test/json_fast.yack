@@ -1,0 +1,199 @@
+
+
+import yack/json_fast as json
+import yack/bytes
+import yack/string
+
+type user = { id : int, name : string, active : bool }
+
+fun user_of (document : borrow json.doc, node : json.node) : user result =
+    let val id = json.int_field (document, node, borrow "id")?
+        val name = json.string_field (document, node, borrow "name")?
+        val active = json.bool_field (document, node, borrow "active")?
+    in
+        Ok ({ id = id, name = name, active = active })
+    end
+
+fun print_tags (document : borrow json.doc, node : json.node) : unit =
+    case json.field (document, node, borrow "tags") of
+        None => print_string ("tags: missing")
+      | Some (fieldNode) =>
+            (case json.array_iter (document, fieldNode) of
+                 Error (message) => print_string (message)
+               | Ok (iterator) =>
+                     let val _ = tags_loop (document, borrow iterator)
+                         val _ = json.array_iter_close (iterator)
+                     in () end)
+
+fun tags_loop (document : borrow json.doc, iterator : borrow json.array_iter) : unit =
+    case json.array_next (document, iterator) of
+        None => ()
+      | Some (node) =>
+            let val _ =
+                    case json.as_string (document, node) of
+                        Some (text) => print_string ("tag=" ^ text)
+                      | None => print_string ("tag: not a string")
+            in
+                tags_loop (document, iterator)
+            end
+
+fun print_object (document : borrow json.doc, node : json.node) : unit =
+    case json.object_iter (document, node) of
+        Error (message) => print_string (message)
+      | Ok (iterator) =>
+            let val _ = object_loop (document, borrow iterator)
+                val _ = json.object_iter_close (iterator)
+            in () end
+
+fun object_loop (document : borrow json.doc, iterator : borrow json.object_iter) : unit =
+    case json.object_next (document, iterator) of
+        None => ()
+      | Some (field) =>
+            let val key =
+                    case json.as_string (document, field.key) of
+                        Some (text) => text
+                      | None => "?"
+                val _ = print_string ("key=" ^ key)
+                val _ = print_kind (document, field.value)
+            in
+                object_loop (document, iterator)
+            end
+
+fun print_kind (document : borrow json.doc, node : json.node) : unit =
+    case json.kind (document, node) of
+        json.KindNull => print_string ("null")
+      | json.KindBool => print_string ("bool")
+      | json.KindNumber => print_string ("number")
+      | json.KindString => print_string ("string")
+      | json.KindArray => print_string ("array")
+      | json.KindObject => print_string ("object")
+      | json.KindNone => print_string ("none")
+
+fun report (document : borrow json.doc) : unit =
+    let val root = json.root (document)
+    in
+        case user_of (document, root) of
+            Error (message) => print_string ("user: " ^ message)
+          | Ok (user) =>
+                let val _ = print_string ("id=" ^ int_to_string (user.id))
+                    val _ = print_string ("name=" ^ user.name)
+                    val _ = print_int (if user.active then 1 else 0)
+                    val _ = print_int (json.size (document, root))
+                    val _ = print_tags (document, root)
+                    val _ = print_object (document, root)
+                in
+                    ()
+                end
+    end
+
+fun numbers (document : borrow json.doc) : unit =
+    let val root = json.root (document)
+        val _ =
+            case json.field (document, root, borrow "big") of
+                None => print_string ("big: missing")
+              | Some (node) =>
+                    (case json.as_int (document, node) of
+                         Some (value) => print_string ("int=" ^ int_to_string (value))
+                       | None => print_string ("int: out of range"))
+        val _ =
+            case json.field (document, root, borrow "big") of
+                None => print_string ("big: missing")
+              | Some (node) =>
+                    (case json.as_int64 (document, node) of
+                         Some (value) =>
+                             print_string ("int64=" ^ int64_to_string (value))
+                       | None => print_string ("int64: missing"))
+        val _ =
+            case json.field (document, root, borrow "real") of
+                None => print_string ("real: missing")
+              | Some (node) =>
+                    (case json.as_float (document, node) of
+                         Some (value) => print_float (value)
+                       | None => print_string ("real: missing"))
+        val _ =
+            case json.field (document, root, borrow "text") of
+                None => print_string ("text: missing")
+              | Some (node) =>
+                    (case json.as_number_text (document, node) of
+                         Some (text) => print_string ("number=" ^ text)
+                       | None => print_string ("number: missing"))
+    in
+        print_kind (document, root)
+    end
+
+fun run (text : borrow string) : unit =
+    let val buffer = bytes.from_string (text)
+        val length = string_length (text)
+    in
+        case json.parse (buffer, length) of
+            Error (message) => print_string ("error: " ^ message)
+          | Ok (document) =>
+                let val _ = report (borrow document)
+                in
+                    json.close (document)
+                end
+    end
+
+fun run_numbers (text : borrow string) : unit =
+    let val buffer = bytes.from_string (text)
+        val length = string_length (text)
+    in
+        case json.parse (buffer, length) of
+            Error (message) => print_string ("error: " ^ message)
+          | Ok (document) =>
+                let val _ = numbers (borrow document)
+                in
+                    json.close (document)
+                end
+    end
+
+fun duplicate_check () : unit =
+    let val text = "{\"a\":1,\"a\":2}"
+        val buffer = bytes.from_string (borrow text)
+    in
+        case json.parse (buffer, string_length (borrow text)) of
+            Error (message) => print_string (message)
+          | Ok (document) =>
+                let val root = json.root (borrow document)
+                    val first =
+                        case json.int_field (borrow document, root, borrow "a") of
+                            Ok (value) => value
+                          | Error (message) => let val _ = message in 0 end
+                    val count = json.size (borrow document, root)
+                    val _ = print_int (first)
+                    val _ = print_int (count)
+                in
+                    json.close (document)
+                end
+    end
+
+fun bad_bounds () : unit =
+    let val short = bytes.from_string (borrow "{}")
+        val empty = bytes.from_string (borrow "")
+        val _ =
+            case json.parse (short, 99) of
+                Error (message) => print_string (message)
+              | Ok (document) => json.close (document)
+    in
+        case json.parse (empty, 0) of
+            Error (message) => print_string (message)
+          | Ok (document) => json.close (document)
+    end
+
+fun main () =
+    let val _ =
+            run (borrow "{\"id\":7,\"name\":\"ada\",\"active\":true,\"tags\":[\"x\",\"y\"]}")
+        val _ = run (borrow "{\"name\":\"solo\"}")
+        val _ = run (borrow "{\"id\":\"nope\"}")
+        val _ = run (borrow "{\"id\":7,\"name\":\"ada\",\"active\":false,\"tags\":[1]}")
+        val _ = run (borrow "{\"id\":7,\"name\":\"ada\",\"active\":false,\"tags\":[]}")
+        val _ = run (borrow "[1,2]")
+        val _ = run (borrow "{\"id\":")
+        val _ = run (borrow "{\"a\":1,\"a\":2}")
+        val _ = run_numbers (borrow "{\"big\":4000000000,\"real\":1.5,\"text\":1e3}")
+        val _ = run_numbers (borrow "{\"big\":7,\"real\":\"x\",\"text\":-0.25}")
+        val _ = duplicate_check ()
+        val _ = bad_bounds ()
+    in
+        ()
+    end

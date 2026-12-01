@@ -1,0 +1,22 @@
+
+
+datatype box = Empty | Box of { text : string, rest : box }
+
+fun build (n : int, acc : box) : box =
+    if n <= 0 then acc
+    else build (n - 1, Box ({ text = int_to_string (n), rest = acc }))
+
+fun rebuild (value : box) : box =
+    case value of
+        Empty => Empty
+      | Box ({ text = text, rest = _ }) =>
+            Box ({ text = text, rest = Empty })
+
+fun loop (n : int, value : box) : box =
+    if n <= 0 then value
+    else loop (n - 1, rebuild (value))
+
+fun main () =
+    let val result = loop (10000, build (100, Empty))
+    in print_int (case result of Empty => 0 | Box _ => 1)
+    end

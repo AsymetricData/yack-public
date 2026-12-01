@@ -1,0 +1,32 @@
+
+
+
+type user = { name : string, tags : string list }
+
+fun maybe_name (flag : bool) : string option =
+    if flag then Some ("al" ^ "ice") else None
+
+fun nested (n : int) : int option option =
+    if n = 0 then None else if n = 1 then Some (None) else Some (Some (n))
+
+fun load (ok : bool) : user result =
+    if ok then Ok ({ name = "bob" ^ "!", tags = ["a" ^ "1", "b"] })
+    else Error ("no " ^ "user")
+
+fun describe (o : int option option) : string =
+    case o of
+        None => "none"
+      | Some (None) => "some none"
+      | Some (Some (v)) => "some some " ^ int_to_string (v)
+
+fun main () =
+    let val a = maybe_name (true)
+        val _ = maybe_name (true)
+        val _ = case a of Some (s) => print_string (s) | None => print_string ("-")
+        val _ = print_string (describe (nested (0)))
+        val _ = print_string (describe (nested (1)))
+        val _ = print_string (describe (nested (7)))
+        val _ = load (true)
+        val _ = case load (true) of Ok (u) => print_string (u.name) | Error (m) => print_string (m)
+    in case load (false) of Ok (u) => print_string (u.name) | Error (m) => print_string (m)
+    end

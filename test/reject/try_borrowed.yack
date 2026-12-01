@@ -1,0 +1,8 @@
+fun parse (s : &string) : int result = Ok (1)
+
+fun copy (s : &int result) : int result =
+    let val n = s?
+    in Ok (n)
+    end
+
+fun main () : unit = ()

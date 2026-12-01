@@ -1,0 +1,15 @@
+
+
+
+
+type identity = borrow string -> borrow string from 1
+
+fun ident (s : borrow string) : borrow string from 1 = s
+
+type handler = { run : identity }
+
+fun main () =
+    let val h : handler = { run = ident }
+        val run = h.run
+        val text = "abcdef" ^ "ghijkl"
+    in print_int (string_length (run (&text))) end

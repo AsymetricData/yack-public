@@ -1,0 +1,7 @@
+type user = { id : int }
+
+[@@deriving eq]
+
+fun user_eq (_a : &user, _b : &user) : bool = true
+
+fun main () = print_string ("${user_eq (borrow user, borrow user)}")

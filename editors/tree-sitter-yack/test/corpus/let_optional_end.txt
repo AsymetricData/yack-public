@@ -1,0 +1,107 @@
+==================================================
+`let` may be omitted when the first binding is a `val`
+==================================================
+
+fun f () : int =
+    val x = 1
+    in x
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (type
+      (primitive_type))
+    (expression
+      (let_expression
+        (value_binding
+          (pattern
+            (variable_pattern
+              (identifier)))
+          (expression
+            (postfix_expression
+              (primary_expression
+                (integer)))))
+        (expression
+          (postfix_expression
+            (primary_expression
+              (identifier))))))))
+
+
+==================================================
+`end` may be omitted on `let` and `arena`
+==================================================
+
+fun f () : int =
+    let val x = 1 in x
+
+fun g (n : int) : int =
+    case n of
+        0 => let val y = 2 in y
+      | _ => 0
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (type
+      (primitive_type))
+    (expression
+      (let_expression
+        (value_binding
+          (pattern
+            (variable_pattern
+              (identifier)))
+          (expression
+            (postfix_expression
+              (primary_expression
+                (integer)))))
+        (expression
+          (postfix_expression
+            (primary_expression
+              (identifier)))))))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter
+        (pattern
+          (variable_pattern
+            (identifier)))
+        (type
+          (primitive_type))))
+    (type
+      (primitive_type))
+    (expression
+      (case_expression
+        (expression
+          (postfix_expression
+            (primary_expression
+              (identifier))))
+        (case_branch
+          (pattern
+            (integer))
+          (expression
+            (let_expression
+              (value_binding
+                (pattern
+                  (variable_pattern
+                    (identifier)))
+                (expression
+                  (postfix_expression
+                    (primary_expression
+                      (integer)))))
+              (expression
+                (postfix_expression
+                  (primary_expression
+                    (identifier)))))))
+        (case_branch
+          (pattern
+            (wildcard))
+          (expression
+            (postfix_expression
+              (primary_expression
+                (integer)))))))))

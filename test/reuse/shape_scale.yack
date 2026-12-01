@@ -1,0 +1,38 @@
+
+import yack/list
+
+datatype shape = Dot | Circle of int | Rect of { w : int, h : int, label : string }
+
+fun scale (s : shape, k : int) : shape =
+    case s of
+        Dot => Dot
+      | Circle (r) => Circle (r * k)
+      | Rect ({ w = w, h = h, label = label }) =>
+            Rect ({ w = w * k, h = h * k, label = label })
+
+fun scale2 (s : shape) : shape = scale (s, 2)
+
+fun build (n : int, acc : shape list) : shape list =
+    if n <= 0 then acc
+    else
+        if (n % 3) = 0 then
+            build (n - 1, Cons ((Dot, acc)))
+        else
+            if (n % 3) = 1 then
+                build (n - 1, Cons ((Circle (n), acc)))
+            else
+                build (n - 1, Cons ((Rect ({ w = n, h = n + 1, label = "r" }), acc)))
+
+
+fun count_shapes (values : shape list, acc : int) : int =
+    case values of
+        Nil => acc
+      | Cons ((_, rest)) => count_shapes (rest, acc + 1)
+
+fun main () =
+    let val values = build (10000, Nil)
+        val scaled = list.map (values, scale2)
+        val b = list.range (0, 10000)
+        val total = count_shapes (scaled, 0) + list.length (&b)
+    in print_int (total)
+    end

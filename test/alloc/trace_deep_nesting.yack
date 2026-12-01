@@ -1,0 +1,10 @@
+
+
+
+fun build (n : int) : int list =
+    if n = 0 then [] else n :: build (n - 1)
+
+fun count (xs : int list, acc : int) : int =
+    case xs of [] => acc | _ :: rest => count (rest, acc + 1)
+
+fun main () = print_int (count (build (5000), 0))

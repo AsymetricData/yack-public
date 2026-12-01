@@ -1,0 +1,19 @@
+
+
+fun combine (n : int, m : int) : int option =
+    if m = 0 then None else Some (n + m)
+
+fun fallback () : int = 5
+
+fun check (n : int) : int =
+    let val value = n |> combine (10) ?: fallback ()
+    in value
+    end
+
+fun main () : unit =
+    let
+        val _ = print_int (check (3))
+        val _ = print_int (check (0))
+    in
+        ()
+    end

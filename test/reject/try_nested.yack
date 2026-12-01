@@ -1,0 +1,6 @@
+fun f (x : int) : int result = Ok (x)
+
+fun run (x : int) : unit =
+    print_int (f (x)?)
+
+fun main () : unit = run (1)

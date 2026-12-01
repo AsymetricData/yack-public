@@ -1,0 +1,41 @@
+
+
+
+
+fun step1 (n : int) : int result =
+    if n > 0 then Ok (n + 1) else Error ("step1")
+
+fun step2 (n : int) : int result =
+    if n > 10 then Ok (n * 2) else Error ("step2")
+
+fun success (n : int) : int result =
+    let val owned = "owned" ^ "-ok"
+        val items : string list = ["a" ^ "b", "c" ^ "d"]
+        val a = step1 (n)?
+        val b = step2 (a)?
+        val _ = print_string (owned)
+        val _ = print_int (list_length (items))
+    in Ok (b)
+    end
+
+fun failure (n : int) : int result =
+    let val owned = "owned" ^ "-fail"
+        val items : string list = ["e" ^ "f"]
+        val a = step1 (n)?
+        val b = step2 (a)?
+        val _ = print_string (owned)
+        val _ = print_int (list_length (items))
+    in Ok (b)
+    end
+
+fun show (r : int result) : unit =
+    case r of
+        Ok (n) => print_int (n)
+      | Error (e) => print_string (e)
+
+fun main () : unit =
+    let val _ = show (success (10))
+        val _ = show (failure (5))
+        val _ = show (failure (0))
+    in ()
+    end

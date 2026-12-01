@@ -1,0 +1,41 @@
+
+
+
+
+
+
+
+
+
+
+
+fun build () : int map =
+    arena
+        val values : int map = map_new ()
+        val _ = map_set (values, "alpha", 11)
+        val _ = map_set (values, "beta", 22)
+        val _ = map_set (values, "gamma", 33)
+    in values
+    end
+
+fun churn (i : int) : unit =
+    if i >= 200 then ()
+    else
+        let val _ =
+                arena
+                    val junk : int map = map_new ()
+                    val _ = map_set (junk, "alpha", 1)
+                    val _ = map_set (junk, "beta", 2)
+                    val _ = map_set (junk, "gamma", 3)
+                in map_length (junk)
+                end
+        in churn (i + 1)
+        end
+
+fun main () : unit =
+    let val escaped = build ()
+        val _ = churn (0)
+    in
+        print_int (map_get (escaped, "alpha") + map_get (escaped, "beta") +
+                   map_get (escaped, "gamma"))
+    end

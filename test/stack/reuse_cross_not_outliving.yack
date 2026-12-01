@@ -1,0 +1,38 @@
+
+
+
+
+
+
+
+
+
+
+
+datatype src = SNil | SCons of int * src
+datatype dst = DNil | DCons of int * dst
+
+fun local_list (n : int) : src = SCons ((n % 97, SNil))
+
+fun put (n : int, slot : dst array) : int * int =
+    if n <= 0 then
+        (case array_get_borrow (slot, 0) of
+             DNil => (0, -1)
+           | DCons ((head, _)) => (0, head))
+    else
+        let val local = local_list (n)
+        in case local of
+               SNil => (0, -1)
+             | SCons ((head, _rest)) =>
+                   let val _ = array_set (slot, 0, DCons ((head + 1, DNil)))
+                   in (case put (n - 1, slot) of
+                           (sum, last) => (head + 1 + sum, last))
+                   end
+           end
+
+fun main () =
+    let val slot : dst array = array_new ()
+        val _ = array_push (slot, DNil)
+        val (total, last) = put (10000, slot)
+    in print_int (total * 1000 + last)
+    end

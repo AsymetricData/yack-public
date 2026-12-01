@@ -1,0 +1,24 @@
+
+
+
+import yack/json
+
+fun roundtrip (text : &string) : string =
+    case json.parse (text) of
+        Error (message) => "FAIL " ^ message
+      | Ok (value) => json.to_string (value)
+
+fun show (text : &string) : unit =
+    print_string (roundtrip (text))
+
+fun main () =
+    let
+        val _ = show (&"{\"a\":1,\"b\":[2,3,{\"c\":null}],\"d\":\"x\"}")
+        val _ = show (&"{}")
+        val _ = show (&"[]")
+        val _ = show (&"{\"only\":42}")
+        val _ = show (&"[{\"a\":1},{\"b\":2}]")
+        val _ = show (&"{\"s\":\"a\\\"b\\\\c\\n\\t\\b\\f\\r\"}")
+    in
+        ()
+    end

@@ -1,0 +1,8 @@
+fun store (f : int -> int) : { callback : int -> int } =
+    { callback = f }
+
+fun main () =
+    let val k = 7
+        val box = store (x => x + k)
+    in print_int (box.callback (1))
+    end

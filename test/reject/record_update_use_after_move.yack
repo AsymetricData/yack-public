@@ -1,0 +1,7 @@
+type point = { x : int, label : string }
+
+fun main () : unit =
+    let val p = { x = 1, label = "a" }
+        val q = { p with label = "b" }
+        val _ = print_int (p.x)
+    in print_string (q.label) end

@@ -1,0 +1,21 @@
+
+
+type config = { port : int }
+
+fun g (x : int) : int option =
+    if x > 0 then Some (x) else None
+
+fun run (x : int) : config =
+    let val y = g (x)?
+    in { port = y }
+    end
+
+fun try_none () : config = { port = 0 }
+
+fun main () : unit =
+    let
+        val _ = print_int ((run (3)).port)
+        val _ = print_int ((run (0)).port)
+    in
+        ()
+    end

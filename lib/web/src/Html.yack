@@ -1,0 +1,142 @@
+import yack/string
+
+(* yack/web/Html : DSL HTML minimal, à la Elm.
+
+L'arbre est une valeur. Aucun callback, aucune closure : uniquement des
+noeuds et du rendu. `Raw` est l'unique porte de sortie non échappée. *)
+datatype node =
+    Text of string
+  | Element of {
+      tag : string,
+      attrs : (string, string) list,
+      children : node list
+  }
+  | Raw of string
+
+(* Copie les suites d'octets ordinaires en une seule tranche : une chaîne et un
+   maillon de liste par suite, au lieu de deux allocations par octet. `start` est
+   le début de la suite en cours, `index` l'octet examiné. Les morceaux sont
+   empilés à rebours ; `string.join` les remet dans l'ordre en haut. *)
+fun escape_run
+    (text : borrow string, start : int, index : int, length : int,
+     pieces : string list) : string list =
+    if index >= length then
+        if index > start then string.slice (text, start, index) :: pieces
+        else pieces
+    else
+        val code = string.char_at_unchecked (text, index)
+        in
+            if code = 38 || code = 60 || code = 62 || code = 34 || code = 39 then
+                val entity =
+                    if code = 38 then "&amp;"
+                    else if code = 60 then "&lt;"
+                    else if code = 62 then "&gt;"
+                    else if code = 34 then "&quot;"
+                    else "&#39;"
+                val with_run =
+                    if index > start then string.slice (text, start, index) :: pieces
+                    else pieces
+                in escape_run (text, index + 1, index + 1, length, entity :: with_run) end
+            else
+                escape_run (text, start, index + 1, length, pieces)
+        end
+
+fun escape_into
+    (text : borrow string, index : int, pieces : string list) : string list =
+    escape_run (text, index, index, string.length (text), pieces)
+
+fun escape_from (text : borrow string, index : int) : string =
+    string.join (string.reverse_list (escape_into (text, index, [])), "")
+
+fun escape (text : borrow string) : string = escape_from (text, 0)
+
+fun text (value : string) : node = Text (value)
+
+fun raw (value : string) : node = Raw (value)
+
+fun attr (name : string, value : string) : string * string = (name, value)
+
+fun el (tag : string, attrs : (string, string) list, children : node list) : node =
+    Element ({ tag = tag, attrs = attrs, children = children })
+
+fun render_attr_into (attr : string * string, pieces : string list) : string list =
+    val name = attr.0
+    val value = attr.1
+    val with_name = escape_into (borrow name, 0, pieces)
+    val with_equal = "=\"" :: with_name
+    val with_value = escape_into (borrow value, 0, with_equal)
+    in "\"" :: with_value end
+
+fun render_attr (attr : string * string) : string =
+    string.join (string.reverse_list (render_attr_into (attr, [])), "")
+
+fun render_attrs_into
+    (attrs : (string, string) list, pieces : string list) : string list =
+    case attrs of
+        Nil => pieces
+      | item :: rest =>
+          render_attrs_into (rest, render_attr_into (item, " " :: pieces))
+
+fun render_attrs (attrs : (string, string) list) : string =
+    string.join (string.reverse_list (render_attrs_into (attrs, [])), "")
+
+fun render_children_into (children : node list, pieces : string list) : string list =
+    case children of
+        Nil => pieces
+      | child :: rest => render_children_into (rest, render_into (child, pieces))
+
+fun render_children (children : node list) : string =
+    string.join (string.reverse_list (render_children_into (children, [])), "")
+
+fun render_into (node : node, pieces : string list) : string list =
+    case node of
+        Text value => escape_into (borrow value, 0, pieces)
+      | Raw value => value :: pieces
+      | Element ({ tag = tag, attrs = attrs, children = children }) =>
+          val closing = string_copy (borrow tag)
+          val with_tag = tag :: "<" :: pieces
+          val with_attrs = render_attrs_into (attrs, with_tag)
+          val with_open = ">" :: with_attrs
+          val with_children = render_children_into (children, with_open)
+          in ">" :: closing :: "</" :: with_children end
+
+fun render (node : node) : string =
+    string.join (string.reverse_list (render_into (node, [])), "")
+
+fun div (attrs : (string, string) list, children : node list) : node =
+    el ("div", attrs, children)
+
+fun span (attrs : (string, string) list, children : node list) : node =
+    el ("span", attrs, children)
+
+fun p (attrs : (string, string) list, children : node list) : node =
+    el ("p", attrs, children)
+
+fun h1 (attrs : (string, string) list, children : node list) : node =
+    el ("h1", attrs, children)
+
+fun h2 (attrs : (string, string) list, children : node list) : node =
+    el ("h2", attrs, children)
+
+fun a (attrs : (string, string) list, children : node list) : node =
+    el ("a", attrs, children)
+
+fun ul (attrs : (string, string) list, children : node list) : node =
+    el ("ul", attrs, children)
+
+fun li (attrs : (string, string) list, children : node list) : node =
+    el ("li", attrs, children)
+
+fun form (attrs : (string, string) list, children : node list) : node =
+    el ("form", attrs, children)
+
+fun input (attrs : (string, string) list) : node = el ("input", attrs, Nil)
+
+fun render_page (title_text : string, body : node) : string =
+    val with_prefix =
+        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>" :: []
+    val with_title = escape_into (borrow title_text, 0, with_prefix)
+    val with_head = "</title></head><body>" :: with_title
+    val with_body = render_into (body, with_head)
+    val pieces = "</body></html>" :: with_body
+    in string.join (string.reverse_list (pieces), "") end

@@ -1,0 +1,203 @@
+
+
+
+
+
+
+
+import http_server/Server as Http
+import net/Http as NetHttp
+import yack/channel
+import yack/io
+import yack/os
+import yack/pool
+import yack/string
+import yack/thread
+
+type state : Copy = { reply : int64 }
+
+
+
+
+fun reply_of (value : state) : int64 = value.reply
+
+fun done (value : Http.response, state : state) : state Http.outcome =
+    Http.Done ((value, state))
+
+fun pending (state : state, fd : int, channel_handle : int64) :
+    state Http.outcome =
+    Http.Pending ((state, { fd = fd, channel = channel_handle }))
+
+fun response (body : string) : Http.response =
+    { status = 200
+    , headers = [("Content-Type", "text/plain")]
+    , body = body
+    }
+
+fun limits_of (settings : borrow Http.config) : Http.limits =
+    { connections = settings.max_connections
+    , request_bytes = settings.max_request_bytes
+    , response_bytes = settings.max_response_bytes
+    , request_budget = settings.request_budget
+    , request_timeout = settings.request_timeout_ms
+    , idle_timeout = settings.idle_timeout_ms
+    , write_timeout = settings.write_timeout_ms
+    }
+
+
+
+fun reply_on (tx : Http.response channel.sender, body : string) : unit =
+    let val _ = channel.send (&tx, response (body))
+        val _ = channel.close_sender (tx)
+    in () end
+
+fun dispatch
+    ( request : consume string
+    , state : consume state
+    , date : borrow string
+    , index : borrow NetHttp.head_index
+    ) : state Http.outcome =
+    let val path =
+            string.slice
+                ( borrow request, index.target_start, index.target_start + index.target_len)
+        val slow = string_eq (borrow path, borrow "slow")
+    in
+        case channel.create_pollable (4) of
+            Error (message) => done (response (message), state)
+          | Ok (tx, rx, wake) =>
+                case rx of
+                    channel.Receiver receiver =>
+                        let val job =
+                                        pool.Task
+                                            (u =>
+                                                 let
+                                                     val _ =
+                                                         if slow then
+                                                             sys.sleep_ms
+                                                                 (300)
+                                                         else ()
+                                                     val _ =
+                                                         reply_on
+                                                             (tx, path)
+                                                 in () end)
+                                    val _ =
+                                        pool.submit_to
+                                            (reply_of (state), job)
+                                in
+                                    pending (state, wake, receiver)
+                                end
+    end
+
+
+
+fun receive_reply (handle : int64) : Http.response Http.received =
+    let val node = sys.chan_try_recv_node (handle)
+    in
+        if node = int_to_int64 (1) then Http.Waiting
+        else if node = int_to_int64 (0) then Http.Gone
+        else
+            let val value : Http.response = sys.chan_take (node)
+            in Http.Got (value) end
+    end
+
+fun close_reply (handle : int64) : unit =
+    let val receiver : Http.response channel.receiver =
+            channel.Receiver handle
+    in channel.close_receiver (receiver) end
+
+fun configured_port () : int =
+    let val text = os.getenv_or ("YACK_HTTP_POOL_PORT", "18130")
+    in
+        case string_to_int (borrow text) of
+            Some value => value
+          | None => 18130
+    end
+
+fun configured_loops () : int =
+    let val text = os.getenv_or ("YACK_HTTP_POOL_LOOPS", "1")
+    in
+        case string_to_int (borrow text) of
+            Some value => if value < 1 then 1 else value
+          | None => 1
+    end
+
+fun worker
+    ( port : int
+    , shared : bool
+    , limits : Http.limits
+    , sender : int64
+    , unit_value : unit
+    ) : unit result =
+    let val dispatcher : state Http.async_dispatcher =
+            { run = dispatch
+            , receive = receive_reply
+            , close_reply = close_reply
+            }
+    in
+        case Http.server_listen_async
+                 (port, shared, limits, dispatcher, { reply = sender }) of
+            Error (message) => Error (message)
+          | Ok (value) => Http.serve (value)
+    end
+
+fun join (value : unit result thread.thread, first : string option) :
+    string option =
+    case thread.join (value) of
+        Ok (_) => first
+      | Error (message) => Some (message)
+
+fun spawn_loops
+    ( port : int
+    , shared : bool
+    , limits : Http.limits
+    , sender : int64
+    , remaining : int
+    , acc : unit result thread.thread list
+    ) : unit result thread.thread list =
+    if remaining <= 0 then acc
+    else
+        spawn_loops
+            ( port
+            , shared
+            , limits
+            , sender
+            , remaining - 1
+            , thread.spawn (u => worker (port, shared, limits, sender, u))
+              :: acc
+            )
+
+fun join_all
+    ( threads : unit result thread.thread list, first : string option
+    ) : string option =
+    case threads of
+        [] => first
+      | thread_handle :: rest =>
+            join_all (rest, join (thread_handle, first))
+
+fun main () =
+    case pool.create (4) of
+        Error (message) =>
+            let val _ = io.print_line (borrow message)
+            in ()
+            end
+      | Ok workers =>
+            let val settings = Http.config (configured_port ())
+                val limited = Http.max_connections (settings, 256)
+                val shared = configured_loops () > 1
+                val loops = configured_loops ()
+                val limits = limits_of (borrow limited)
+                val sender = pool.sender_handle (&workers)
+                val _ = sys.install_stop_signals ()
+                val threads =
+                    spawn_loops
+                        (limited.port, shared, limits, sender, loops, [])
+                val first = join_all (threads, None)
+                val _ = pool.shutdown (workers)
+            in
+                case first of
+                    None => ()
+                  | Some (message) =>
+                        let val _ = io.print_line (borrow message)
+                        in ()
+                        end
+            end

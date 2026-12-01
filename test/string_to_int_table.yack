@@ -1,0 +1,69 @@
+
+
+
+
+
+fun show_int (label : string, result : int option) : unit =
+    let val text =
+            case result of
+                None => "None"
+              | Some (value) => "Some " ^ int_to_string (value)
+    in print_string (label ^ " -> " ^ text)
+    end
+
+fun show_int64 (label : string, result : int64 option) : unit =
+    let val text =
+            case result of
+                None => "None"
+              | Some (value) => "Some " ^ int64_to_string (value)
+    in print_string (label ^ " -> " ^ text)
+    end
+
+fun show_float (label : string, result : float option) : unit =
+    let val text =
+            case result of
+                None => "None"
+              | Some (value) => "Some " ^ float_to_string (value)
+    in print_string (label ^ " -> " ^ text)
+    end
+
+fun main () =
+    let
+        val _ = show_int ("empty", string_to_int (&""))
+        val _ = show_int ("minus", string_to_int (&"-"))
+        val _ = show_int ("plus", string_to_int (&"+"))
+        val _ = show_int ("plus5", string_to_int (&"+5"))
+        val _ = show_int ("minus0", string_to_int (&"-0"))
+        val _ = show_int ("space5", string_to_int (&" 5"))
+        val _ = show_int ("5space", string_to_int (&"5 "))
+        val _ = show_int ("tab7", string_to_int (&"\t7"))
+        val _ = show_int ("imax", string_to_int (&"2147483647"))
+        val _ = show_int ("imax1", string_to_int (&"2147483648"))
+        val _ = show_int ("imin", string_to_int (&"-2147483648"))
+        val _ = show_int ("imin1", string_to_int (&"-2147483649"))
+        val _ = show_int ("zeros", string_to_int (&"0012"))
+        val _ = show_int ("exp", string_to_int (&"1e3"))
+        val _ = show_int ("hex", string_to_int (&"0x10"))
+        val _ = show_int ("suffix", string_to_int (&"12a"))
+        val nulText = "1" ^ string_of_char (0) ^ "12"
+        val _ = show_int ("nul", string_to_int (borrow nulText))
+        val _ = show_int64 ("i64max", string_to_int64 (&"9223372036854775807"))
+        val _ = show_int64 ("i64max1", string_to_int64 (&"9223372036854775808"))
+        val _ = show_int64 ("i64min", string_to_int64 (&"-9223372036854775808"))
+        val _ = show_int64 ("i64min1", string_to_int64 (&"-9223372036854775809"))
+        val _ = show_int64 ("i64huge", string_to_int64 (&"99999999999999999999"))
+        val _ = show_float ("fempty", string_to_float (&""))
+        val _ = show_float ("fspace", string_to_float (&" 1.5"))
+        val _ = show_float ("fshort", string_to_float (&"1.5"))
+        val _ = show_float ("fexp", string_to_float (&"1e3"))
+        val _ = show_float ("finf", string_to_float (&"inf"))
+        val _ = show_float ("fnan", string_to_float (&"nan"))
+        val _ = show_float ("foverflow", string_to_float (&"1e400"))
+        val _ = show_float
+                    ( "flong"
+                    , string_to_float
+                        (&"1.00000000000000000000000000000000000000000000000000000000000000000000")
+                    )
+    in
+        print_string ("done")
+    end

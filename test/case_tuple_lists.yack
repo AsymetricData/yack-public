@@ -1,0 +1,31 @@
+
+
+fun shape (left : int list, right : int list) : int =
+    case (left, right) of
+        (Nil, _) => 0
+      | (_, Nil) => 1
+      | (Cons (l, restLeft), Cons (r, restRight)) => 2
+
+fun shapeSugar (left : int list, right : int list) : int =
+    case (left, right) of
+        ([], rest) => 10
+      | (l :: restLeft, []) => 11
+      | (l :: restLeft, r :: restRight) => 12
+
+fun zipSum (left : int list, right : int list, acc : int) : int =
+    case (left, right) of
+        ([], _) => acc
+      | (_, []) => acc
+      | (l :: restLeft, r :: restRight) =>
+          zipSum (restLeft, restRight, acc + l * r)
+
+fun main () =
+    let val _ = print_int (shape ([], [1]))
+        val _ = print_int (shape ([1], []))
+        val _ = print_int (shape ([1, 2], [3]))
+        val _ = print_int (shapeSugar ([], [1]))
+        val _ = print_int (shapeSugar ([1], []))
+        val _ = print_int (shapeSugar ([1], [2]))
+        val _ = print_int (zipSum ([1, 2, 3], [4, 5], 0))
+    in ()
+    end

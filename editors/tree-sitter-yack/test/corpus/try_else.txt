@@ -1,0 +1,170 @@
+==================================================
+Explicit fallback with `?:`
+==================================================
+
+fun get () : int option = None
+
+fun plain () : int =
+    let val x = get () ?: 0
+    in x
+    end
+
+fun binding () : int =
+    let val x = get () ?: err => string_length (err)
+    in x
+    end
+
+fun ignored () : int =
+    let val x = get () ?: _ => 9
+    in x
+    end
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (type
+      (primitive_type)
+      (type_identifier
+        (identifier)))
+    (expression
+      (postfix_expression
+        (primary_expression
+          (identifier)))))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (type
+      (primitive_type))
+    (expression
+      (let_expression
+        (value_binding
+          (pattern
+            (variable_pattern
+              (identifier)))
+          (expression
+            (try_else_expression
+              (expression
+                (postfix_expression
+                  (primary_expression
+                    (identifier))
+                  (arguments)))
+              (expression
+                (postfix_expression
+                  (primary_expression
+                    (integer)))))))
+        (expression
+          (postfix_expression
+            (primary_expression
+              (identifier)))))))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (type
+      (primitive_type))
+    (expression
+      (let_expression
+        (value_binding
+          (pattern
+            (variable_pattern
+              (identifier)))
+          (expression
+            (try_else_expression
+              (expression
+                (postfix_expression
+                  (primary_expression
+                    (identifier))
+                  (arguments)))
+              (identifier)
+              (expression
+                (postfix_expression
+                  (primary_expression
+                    (identifier))
+                  (arguments
+                    (expression
+                      (postfix_expression
+                        (primary_expression
+                          (identifier))))))))))
+        (expression
+          (postfix_expression
+            (primary_expression
+              (identifier)))))))
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (type
+      (primitive_type))
+    (expression
+      (let_expression
+        (value_binding
+          (pattern
+            (variable_pattern
+              (identifier)))
+          (expression
+            (try_else_expression
+              (expression
+                (postfix_expression
+                  (primary_expression
+                    (identifier))
+                  (arguments)))
+              (wildcard)
+              (expression
+                (postfix_expression
+                  (primary_expression
+                    (integer)))))))
+        (expression
+          (postfix_expression
+            (primary_expression
+              (identifier))))))))
+
+==================================================
+`?:` binds looser than `|>`
+==================================================
+
+fun check (n : int) : int =
+    let val x = n |> get ?: 0
+    in x
+    end
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter
+        (pattern
+          (variable_pattern
+            (identifier)))
+        (type
+          (primitive_type))))
+    (type
+      (primitive_type))
+    (expression
+      (let_expression
+        (value_binding
+          (pattern
+            (variable_pattern
+              (identifier)))
+          (expression
+            (binary_expression
+              (expression
+                (postfix_expression
+                  (primary_expression
+                    (identifier))))
+              (expression
+                (try_else_expression
+                  (expression
+                    (postfix_expression
+                      (primary_expression
+                        (identifier))))
+                  (expression
+                    (postfix_expression
+                      (primary_expression
+                        (integer)))))))))
+        (expression
+          (postfix_expression
+            (primary_expression
+              (identifier))))))))

@@ -1,0 +1,14 @@
+
+
+
+fun main () =
+    let
+        val name = string_copy (borrow "job")
+        val count = 3
+        val run : !(unit -> unit) = u => print_string (name)
+        val report : !(int -> int) = n => n + count
+        val first = run (())
+        val total = report (4)
+    in
+        print_int (total)
+    end

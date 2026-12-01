@@ -1,0 +1,5 @@
+
+fun (<+>) (a : int) : int = a
+
+fun main () : unit =
+    print_int (0)

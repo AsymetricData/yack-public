@@ -1,0 +1,4 @@
+
+fun op_lt_plus_gt (a : int, b : int) : int = a * 100 + b
+
+fun (<+>) (a : int, b : int) : int = a * b

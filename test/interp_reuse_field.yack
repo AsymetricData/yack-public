@@ -1,0 +1,7 @@
+fun main () : unit =
+    let val p = { name = string_copy (&"bob"), age = 3 }
+        val a = "${p.name} ${p.age}"
+        val _ = print_string (a)
+    in
+        print_string ("again ${p.name} ${p.age}")
+    end

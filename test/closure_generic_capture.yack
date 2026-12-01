@@ -1,0 +1,12 @@
+
+
+
+import yack/list
+
+fun main () =
+    let
+        val xs = [1, 2, 3]
+        val g : !(unit -> int) = u => (val n = list.length (&xs) val _ = list.discard_list (xs) in n end)
+    in
+        print_int (g (()))
+    end

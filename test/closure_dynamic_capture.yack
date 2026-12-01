@@ -1,0 +1,31 @@
+
+
+
+
+
+
+type plain = { call : (int -> int) }
+
+fun plus1 (x : int) : int = x + 1
+fun plus100 (x : int) : int = x + 100
+
+fun wrap (cb : @(int -> int)) : @(int -> int) =
+    x => cb (x)
+
+fun build (p : plain) : @(int -> int) =
+    wrap (p.call)
+
+fun churn (q : plain) : unit =
+    let val f = wrap (q.call)
+    in print_int (f (0))
+    end
+
+fun main () =
+    let
+        val p1 : plain = { call = plus1 }
+        val f = build (p1)
+        val p2 : plain = { call = plus100 }
+        val c = churn (p2)
+    in
+        print_int (f (1))
+    end

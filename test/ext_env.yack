@@ -1,0 +1,6 @@
+fun main () : unit =
+    let val defined = [%env "YACK_EXT_TEST_VALUE"]
+        val fallback = [%env "YACK_EXT_TEST_MISSING" "fallback"]
+    in
+        print_string ("${defined}|${fallback}")
+    end

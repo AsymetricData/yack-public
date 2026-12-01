@@ -1,0 +1,9 @@
+fun use (p : (int * string)) : int =
+    case p of
+        (n, s) => n + string_length (borrow s)
+
+fun main () =
+    let val a = (40, "ab")
+        val b = clone (&a)
+    in print_int (use (a) + use (b))
+    end

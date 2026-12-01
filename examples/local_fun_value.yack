@@ -1,0 +1,7 @@
+import yack/list
+
+fun main () =
+    let fun double (x) = x * 2
+        val mapped = list.map ([1, 2], double)
+    in print_int (list.length (&mapped))
+    end

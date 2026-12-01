@@ -1,0 +1,128 @@
+import yack/string
+
+
+
+
+
+
+
+
+
+
+
+
+fun naive_matches_at
+        (text : &string, needle : &string, start : int, index : int,
+         size : int) : bool =
+    if index >= size then
+        true
+    else if string.char_at_int (text, start + index) <>
+        string.char_at_int (needle, index) then
+        false
+    else
+        naive_matches_at (text, needle, start, index + 1, size)
+
+fun naive_index_of_from (text : &string, needle : &string, start : int) : int =
+    let
+        val textSize = string.length (text)
+        val needleSize = string.length (needle)
+        val first = if start < 0 then 0 else start
+    in
+        if needleSize = 0 then
+            if first <= textSize then first else -1
+        else if first + needleSize > textSize then
+            -1
+        else if naive_matches_at (text, needle, first, 0, needleSize) then
+            first
+        else
+            naive_index_of_from (text, needle, first + 1)
+    end
+
+
+
+
+fun check_starts
+        (text : &string, needle : &string, starts : int list,
+         bad : int) : int =
+    case starts of
+        Nil => bad
+      | start :: rest =>
+            let
+                val expected = naive_index_of_from (text, needle, start)
+                val got = string.index_of_from (text, needle, start)
+                val bad = if got = expected then bad else bad + 1
+            in
+                check_starts (text, needle, rest, bad)
+            end
+
+fun check_needles (text : &string, needles : string list, bad : int) : int =
+    case needles of
+        Nil => bad
+      | needle :: rest =>
+            check_needles (
+                text,
+                rest,
+                check_starts (text, borrow needle, [-3, -1, 0, 1, 2, 3, 5, 7], bad)
+            )
+
+fun check_texts (texts : string list, bad : int) : int =
+    case texts of
+        Nil => bad
+      | text :: rest =>
+            check_texts (
+                rest,
+                check_needles (
+                    borrow text,
+                    [
+                        "", "a", "b", "aa", "ab", "ba", "bb", "aaa", "aab",
+                        "aba", "bab", "abab"
+                    ],
+                    bad
+                )
+            )
+
+fun main () =
+    let
+        val _ = print_int (string.index_of (borrow "hello world", borrow "hello"))
+        val _ = print_int (string.index_of (borrow "hello world", borrow "world"))
+        val _ = print_int (string.index_of (borrow "hello world", borrow "planet"))
+        val _ = print_int (string.index_of_from (borrow "abcabc", borrow "", 2))
+        val _ = print_int (string.index_of_from (borrow "abcabc", borrow "", 6))
+        val _ = print_int (string.index_of_from (borrow "abcabc", borrow "", 7))
+        val _ = print_int (string.index_of (borrow "abc", borrow "abcd"))
+        val _ = print_int (string.index_of_from (borrow "xxabcxx", borrow "abc", -5))
+        val _ = print_int (string.index_of_from (borrow "abcabc", borrow "abc", 100))
+        val _ = print_int (string.index_of_from (borrow "abcabc", borrow "abc", 3))
+        val _ = print_int (string.index_of_from (borrow "abcabc", borrow "c", 0))
+        val _ = print_int (string.index_of_from (borrow "abcabc", borrow "b", 5))
+
+
+        val _ = print_int (string.index_of (borrow "aaaaab", borrow "aaab"))
+        val _ = print_int (string.index_of (borrow "aaaaab", borrow "aab"))
+        val _ = print_int (string.index_of (borrow "abababx", borrow "abx"))
+
+        val big = string.repeat (borrow "ab", 500000)
+        val _ = print_int (string.index_of (borrow big, borrow "aaa"))
+        val _ = print_int (string.index_of (borrow big, borrow "bab"))
+        val _ = print_int (string.index_of (borrow big, borrow "ab"))
+        val _ = print_int (string.last_index_of (borrow big, borrow "ab"))
+        val _ = print_int (string.last_index_of (borrow "abcabc", borrow "abc"))
+        val _ = print_int (string.last_index_of (borrow "abcabc", borrow "z"))
+        val _ = print_int (string.last_index_of (borrow "abc", borrow "abcd"))
+        val _ = print_int (string.last_index_of (borrow "abcabc", borrow ""))
+        val _ = print_int (string.last_index_of_from (borrow "abcabc", borrow "abc", 2))
+        val _ = print_int (string.last_index_of_from (borrow "abcabc", borrow "abc", -1))
+
+
+        val _ = print_int (string.count (borrow "aaaa", borrow "aa"))
+        val _ = print_string (string.replace (borrow "aaaaab", borrow "aaab", borrow "!"))
+        val _ = print_int (
+            if string.contains (borrow "abc", borrow "b") then 1 else 0
+        )
+        val texts = [
+            "", "a", "b", "ab", "ba", "aa", "bb", "aaa", "aab", "aba", "abb",
+            "baa", "bab", "bba", "bbb", "abab", "aabb", "ababab"
+        ]
+    in
+        print_int (check_texts (texts, 0))
+    end

@@ -1,0 +1,13 @@
+
+
+
+fun main () =
+    let
+        val name = string_copy (borrow "payload")
+    in
+        arena
+            val g : @(unit -> unit) = u => print_string (name)
+        in
+            g (())
+        end
+    end

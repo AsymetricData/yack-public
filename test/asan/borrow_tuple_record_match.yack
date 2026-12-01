@@ -1,0 +1,41 @@
+
+
+
+
+
+
+type p = { a : int, b : string }
+
+fun same (x : &p, y : &p) : bool =
+    case (x, y) of
+        ({ a = a1, b = _ }, { a = a2, b = _ }) => a1 = a2
+
+fun field_length (x : &p, y : &p) : int =
+    case (x, y) of
+        ({ a = _, b = b1 }, { a = _, b = b2 }) =>
+            string_length (b1) + string_length (b2)
+
+datatype box = Box of p
+
+fun same_boxed (x : &box, y : &box) : bool =
+    case (x, y) of
+        (Box ({ a = a1, b = _ }), Box ({ a = a2, b = _ })) => a1 = a2
+      | _ => false
+
+fun sum_borrowed_tuple (pair : &(int * string)) : int =
+    case pair of
+        (n, s) => n + string_length (s)
+
+fun main () =
+    let val x = { a = 1, b = "one" }
+        val y = { a = 1, b = "three" }
+        val boxed1 = Box ({ a = 4, b = "four" })
+        val boxed2 = Box ({ a = 4, b = "quatre" })
+        val pair = (3, "abc")
+    in
+        let val _ = print_bool (same (&x, &y))
+            val _ = print_int (field_length (&x, &y))
+            val _ = print_bool (same_boxed (&boxed1, &boxed2))
+        in print_int (sum_borrowed_tuple (&pair))
+        end
+    end

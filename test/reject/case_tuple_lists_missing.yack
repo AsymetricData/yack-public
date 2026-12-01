@@ -1,0 +1,7 @@
+
+fun bad (left : int list, right : int list) : int =
+    case (left, right) of
+        (_, []) => 1
+      | (l :: restLeft, r :: restRight) => 2
+
+fun main () = ()

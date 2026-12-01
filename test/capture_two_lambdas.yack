@@ -1,0 +1,20 @@
+import yack/list
+
+fun sum (values : int list) : int =
+    case values of
+        [] => 0
+      | head :: rest => head + sum (rest)
+
+fun transform (values : &int list, a : int, b : int) : int * int =
+    let val doubled = list.borrow_map_int (values, x => x * a)
+        val shifted = list.borrow_map_int (values, x => x + b)
+    in
+        (sum (doubled), sum (shifted))
+    end
+
+fun main () =
+    let val values = [1, 2, 3]
+        val (doubled, shifted) = transform (&values, 3, 10)
+    in
+        print_int (doubled * 100 + shifted)
+    end

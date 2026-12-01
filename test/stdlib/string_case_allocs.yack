@@ -1,0 +1,11 @@
+import yack/string
+
+
+
+fun main () =
+    let val text = string.repeat (borrow "abcdefghij", 100)
+        val upper = string.to_upper (borrow text)
+        val lower = string.to_lower (borrow upper)
+        val rev = string.reverse (borrow lower)
+    in print_int (string.length (borrow rev))
+    end

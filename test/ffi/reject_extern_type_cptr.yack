@@ -1,0 +1,6 @@
+
+extern type handle_a
+
+fun as_pointer (value : handle_a) : c_ptr = value
+
+fun main () : unit = ()

@@ -1,0 +1,20 @@
+
+
+import yack/list
+
+fun build (n : int, acc : int list) : int list =
+    if n <= 0 then acc
+    else build (n - 1, Cons ((n, acc)))
+
+fun show_from (values : int list, acc : string list) : string list =
+    case values of
+        Nil => list.reverse (acc)
+      | Cons ((head, tail)) =>
+            show_from (tail, Cons ((int_to_string (head), acc)))
+
+fun main () =
+    let val values = build (10000, Nil)
+        val shown = show_from (values, Nil)
+        val b = build (10000, Nil)
+    in print_int (list.length (&shown) + list.length (&b))
+    end

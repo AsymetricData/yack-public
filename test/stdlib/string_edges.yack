@@ -1,0 +1,24 @@
+import yack/list
+import yack/string
+
+
+
+fun main () =
+    let val _ = print_string (string.to_upper (borrow "abc-xyz_09 ~"))
+        val _ = print_string (string.to_lower (borrow "ABC Def"))
+        val _ = print_string (string.to_upper (borrow ""))
+        val _ = print_string (string.reverse (borrow ""))
+        val _ = print_string (string.reverse (borrow "a"))
+        val _ = print_string (string.reverse (borrow "abc"))
+        val _ = print_string (string.to_upper (borrow "aé"))
+        val _ = print_string (string.join (string.lines (borrow "a\r\nb\n\nc"), "|"))
+        val _ = print_string (string.join (string.lines (borrow "x\r"), "|"))
+        val emptyLines = string.lines (borrow "")
+        val _ = print_int (list.length (&emptyLines))
+        val _ = print_string (string.join (string.split (borrow "a,,b", 44), "|"))
+        val _ = print_string (string.join (string.split_on (borrow "a::b::", borrow "::"), "|"))
+        val big = string.repeat (borrow "x\n", 1000000)
+        val bigLines = string.lines (borrow big)
+        val _ = print_int (list.length (&bigLines))
+    in print_string ("end")
+    end

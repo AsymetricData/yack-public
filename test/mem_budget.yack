@@ -1,0 +1,23 @@
+import yack/bytes
+import yack/array
+
+fun main () =
+    let val _ = sys.mem_budget_set (int_to_int64 (100))
+        val a = bytes.try_make (60)
+        val b = bytes.try_make (60)
+        val c = bytes.try_make (40)
+        val d = bytes.try_make (1)
+        val _ = print_bool (option_is_some (a))
+        val _ = print_bool (option_is_some (b))
+        val _ = print_bool (option_is_some (c))
+        val _ = print_bool (option_is_some (d))
+        val _ = print_bool (sys.mem_budget_failed ())
+        val _ = sys.mem_budget_set (int_to_int64 (100))
+        val e : int array option = array.try_make_uninit (10, 8)
+        val f : int array option = array.try_make_uninit (3, 8)
+        val _ = print_bool (option_is_some (e))
+        val _ = print_bool (option_is_some (f))
+        val _ = sys.mem_budget_set (int_to_int64 (-1))
+        val g = bytes.try_make (1000000)
+    in print_bool (option_is_some (g))
+    end

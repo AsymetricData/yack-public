@@ -1,0 +1,50 @@
+
+
+extern fun add_raw (left : int, right : int) : int = "ffitest_add" from "ffitest"
+
+fun add (left : int, right : int) : int = add_raw (left, right)
+
+
+
+extern fun f64_raw (value : float) : float = "ffitest_f64" from "ffitest"
+extern fun f32_raw (value : float32) : float32 = "ffitest_f32" from "ffitest"
+extern fun f32_as_f64_raw (value : float32) : float =
+    "ffitest_f32_as_f64" from "ffitest"
+
+fun f64 (value : float) : float = f64_raw (value)
+fun f32 (value : float32) : float32 = f32_raw (value)
+fun f32_as_f64 (value : float32) : float = f32_as_f64_raw (value)
+
+
+extern fun i8_raw (value : int8) : int8 = "ffitest_i8" from "ffitest"
+extern fun i16_raw (value : int16) : int16 = "ffitest_i16" from "ffitest"
+extern fun i8_as_i64_raw (value : int8) : int64 =
+    "ffitest_i8_as_i64" from "ffitest"
+extern fun i16_as_i64_raw (value : int16) : int64 =
+    "ffitest_i16_as_i64" from "ffitest"
+
+fun i8 (value : int8) : int8 = i8_raw (value)
+fun i16 (value : int16) : int16 = i16_raw (value)
+fun i8_as_i64 (value : int8) : int64 = i8_as_i64_raw (value)
+fun i16_as_i64 (value : int16) : int64 = i16_as_i64_raw (value)
+
+
+
+extern fun fill_raw (buffer : &mut int8 array, length : int64) : unit =
+    "ffitest_fill" from "ffitest"
+
+fun fill (buffer : &mut int8 array) : unit =
+    fill_raw (buffer, int_to_int64 (5))
+
+
+extern type handle_a
+extern type handle_b
+
+extern fun handle_make_raw () : handle_a =
+    "ffitest_handle_make" from "ffitest"
+extern fun handle_id_raw (value : handle_a) : handle_a =
+    "ffitest_handle_id" from "ffitest"
+extern fun handle_valid_raw (value : handle_a) : int =
+    "ffitest_handle_valid" from "ffitest"
+
+fun handle_check () : int = handle_valid_raw (handle_id_raw (handle_make_raw ()))

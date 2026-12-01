@@ -1,0 +1,60 @@
+
+
+
+
+import yack/args
+import yack/list
+
+fun drop_option (value : string option) : unit =
+    case value of
+        None => ()
+      | Some (text) => list.discard_value (text)
+
+fun drop_parsed (value : args.parsed) : unit =
+    case value of
+        args.Parsed (flags, options, positionals) =>
+            let
+                val _ = list.discard_list (flags)
+                val _ = list.discard_list (options)
+                val _ = list.discard_list (positionals)
+            in ()
+            end
+
+fun main () =
+    let
+        val argv = ["--all", "--list", "--done=7", "file1", "file2"]
+        val specs =
+            [
+                args.Flag (("all", None, "all")),
+                args.Flag (("list", None, "list")),
+                args.Flag (("verbose", None, "verbose")),
+                args.Opt (("done", None, "done", None)),
+                args.Opt (("message", None, "message", None))
+            ]
+    in
+        case args.parse (argv, specs) of
+            Error (message) => list.discard_value (message)
+          | Ok (parsed) =>
+                let
+                    val all = args.has_flag (&parsed, &"all")
+                    val allAgain = args.has_flag (&parsed, &"all")
+                    val absent = args.has_flag (&parsed, &"absent")
+                    val done1 = args.get_option (&parsed, &"done")
+                    val done2 = args.get_option (&parsed, &"done")
+                    val message = args.get_option (&parsed, &"message")
+                    val fallback = args.get_option_or (&parsed, &"message", "none")
+                    val first = args.positionals (&parsed)
+                    val second = args.positionals (&parsed)
+                    val _ = list.discard_value (all)
+                    val _ = list.discard_value (allAgain)
+                    val _ = list.discard_value (absent)
+                    val _ = drop_option (done1)
+                    val _ = drop_option (done2)
+                    val _ = drop_option (message)
+                    val _ = list.discard_value (fallback)
+                    val _ = list.discard_list (first)
+                    val _ = list.discard_list (second)
+                in
+                    drop_parsed (parsed)
+                end
+    end

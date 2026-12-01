@@ -1,0 +1,19 @@
+datatype tree = Leaf | Node of (int * tree * tree)
+
+fun build (n : int, acc : tree) : tree =
+    if n = 0 then acc else build (n - 1, Node ((1, acc, Leaf)))
+
+fun total (value : tree, acc : int) : int =
+    case value of
+        Leaf => acc
+      | Node ((n, left, right)) =>
+            case right of
+                Leaf => total (left, acc + n)
+              | Node (_) => 0
+
+fun main () =
+    let val original = build (100000, Leaf)
+        val copy = clone (&original)
+        val sum_all = total (original, 0) + total (copy, 0)
+    in print_int (sum_all)
+    end

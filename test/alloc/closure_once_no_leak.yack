@@ -1,0 +1,12 @@
+
+
+
+fun main () =
+    let
+        val name = string_copy (borrow "payload")
+        val count = 41
+        val run : !(unit -> int) = u => count + 1
+        val result = run (())
+    in
+        print_int (result)
+    end

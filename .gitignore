@@ -1,0 +1,21 @@
+/yack
+/yack-dev
+/build/
+/src/build_info.sml
+/src/error_docs.sml
+__pycache__/
+*.pyc
+*.ll
+*.llvm
+*.o
+*.out
+.yack/
+graft/
+/testcl
+/.commandcode/
+
+# NLL reference artifacts are meant to be reviewed and diffed.
+!test/nll/ref/*.ll
+!test/nll/accept/*.out
+!test/arena_report/*.out
+/yack.poly

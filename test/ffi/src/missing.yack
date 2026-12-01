@@ -1,0 +1,3 @@
+extern fun missing_raw () : int = "ffitest_missing" from "missingpkg"
+
+fun missing () : int = missing_raw ()

@@ -1,0 +1,59 @@
+
+
+
+fun maybe_pos (n : int) : int option =
+    if n > 0 then Some (n) else None
+
+fun add_one (n : int) : int option = Some (n + 1)
+
+fun parse (s : string) : int option =
+    string_to_int (borrow s)
+
+
+fun chain_ok (s : string) : int option =
+    let val a = parse (s)?
+        val b = add_one (a)?
+        val c = add_one (b)?
+    in Some (c)
+    end
+
+
+fun chain_fail (s : string) : int option =
+    let val a = parse (s)?
+        val b = maybe_pos (a)?
+        val _ = print_string ("second-ok")
+        val c = add_one (b)?
+    in Some (c)
+    end
+
+
+fun in_if (flag : bool, n : int) : int option =
+    if flag then
+        let val a = maybe_pos (n)?
+        in Some (a + 1)
+        end
+    else None
+
+fun in_case (n : int) : int option =
+    case n of
+        0 => None
+      | _ =>
+            let val a = add_one (n)?
+            in Some (a)
+            end
+
+fun show (r : int option) : unit =
+    case r of
+        Some (n) => print_int (n)
+      | None => print_string ("none")
+
+fun main () : unit =
+    let val _ = show (chain_ok ("40"))
+        val _ = show (chain_fail ("0"))
+        val _ = show (chain_fail ("3"))
+        val _ = show (in_if (true, 5))
+        val _ = show (in_if (false, 5))
+        val _ = show (in_case (0))
+        val _ = show (in_case (1))
+    in ()
+    end

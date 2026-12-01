@@ -1,0 +1,10 @@
+[package]
+name = "jsonapi"
+version = "0.1.0"
+
+[dependencies]
+alpage = { path = "../../lib/alpage" }
+http_server = { path = "../../lib/http_server" }
+net = { path = "../../lib/net" }
+web = { path = "../../lib/web" }
+yack = { path = "../../lib/yack" }

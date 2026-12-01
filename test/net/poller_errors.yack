@@ -1,0 +1,36 @@
+
+
+
+import net/Net
+import yack/array
+
+fun fail (message : string) : unit =
+    let val _ = print_string (message)
+    in os.exit (1) end
+
+fun check (poller : borrow Net.poller) : unit =
+    let val fds : int32 array = array.make (0, 2)
+        val events : int32 array = array.make (0, 2)
+        val zero = Net.wait (poller, fds, events, 0, 0)
+    in
+        case zero of
+            Ok (_) => fail ("maxevents = 0 accepted")
+          | Error (_) =>
+                let val fds2 : int32 array = array.make (0, 2)
+                    val events2 : int32 array = array.make (0, 2)
+                    val tooMany = Net.wait (poller, fds2, events2, 3, 0)
+                in
+                    case tooMany of
+                        Ok (_) =>
+                            fail ("maxevents above the array length accepted")
+                      | Error (_) => print_string ("ok")
+                end
+    end
+
+fun main () =
+    case Net.poller_create () of
+        Error (message) => fail (message)
+      | Ok (poller) =>
+            let val _ = check (borrow poller)
+                val _ = Net.poller_close (poller)
+            in () end

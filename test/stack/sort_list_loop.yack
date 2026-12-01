@@ -1,0 +1,15 @@
+
+
+
+import yack/list
+import yack/sort
+
+fun once () : int =
+    let val values = list.range (0, 200000)
+        val sorted = sort.sort_int_list (values)
+    in list.length (&sorted) end
+
+fun loop (i : int, acc : int) : int =
+    if i >= 10 then acc else loop (i + 1, acc + once ())
+
+fun main () = print_int (loop (0, 0))

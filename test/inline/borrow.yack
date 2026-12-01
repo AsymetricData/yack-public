@@ -1,0 +1,26 @@
+
+
+type slot = { label : string, value : string option }
+
+fun peek (o : &string option) : int =
+    case o of Some (s) => string_length (s) | None => 0
+
+fun peek_result (r : &int result) : int =
+    case r of Ok (v) => v | Error (m) => 0 - string_length (m)
+
+fun sum_present (items : &(string option) list, acc : int) : int =
+    case items of
+        [] => acc
+      | item :: rest => sum_present (rest, acc + peek (item))
+
+fun main () =
+    let val o = Some ("hello" ^ "!")
+        val r : int result = Error ("four")
+        val s = { label = "x", value = Some ("abc" ^ "d") }
+        val items = [Some ("a" ^ "b"), None, Some ("cde")]
+        val _ = print_string (int_to_string (peek (&o)))
+        val _ = print_string (int_to_string (peek_result (&r)))
+        val _ = print_string (int_to_string (peek (&s.value)))
+        val _ = print_string (int_to_string (sum_present (&items, 0)))
+    in case o of Some (t) => print_string (t) | None => ()
+    end

@@ -1,0 +1,109 @@
+import yack/bytes
+import yack/file
+import yack/string
+
+(* yack/io : entrées/sorties de fichiers et flux standard.
+
+Le noyau expose `io.read_file`, `io.read_stdin` et `io.write_file`, avec
+`string result` comme type d'erreur. `eprint` et `eprint_line` écrivent sur
+le descripteur 2 par `yack/file`. *)
+(* Read a whole file.
+   - `path` : borrowed path, passed to the OS.
+
+   The path is not consumed, so the caller can reuse it after the read.  The
+   underlying builtin takes an owned path, so this wrapper copies it; the
+   builtin frees that copy.
+
+   Returns the owned contents, or the read error.  Reading does not modify
+   the file. *)
+fun read_file (path : borrow string) : string result =
+    io.read_file (string.copy (path))
+
+(* Write a whole string to a file.
+   - `path` : borrowed path, not consumed.
+   - `contents` : text to write, moved into the builtin.
+
+   The underlying builtin takes an owned path, so this wrapper copies it.
+   `contents` is moved rather than copied: it can be as large as the file.
+
+   Returns `Ok ()` or the write error.  This may create or truncate the
+   target file; it does not modify the input strings. *)
+fun write_file (path : borrow string, contents : string) : unit result =
+    io.write_file (string.copy (path), contents)
+
+(* Lit l'intégralité de l'entrée standard. Retourne le texte possédé ou l'erreur de
+   lecture ; consomme les données disponibles sur stdin. *)
+fun read_stdin () : string result = io.read_stdin ()
+
+(* `print_string` ajoute un saut de ligne ; `print_span` écrit brut. *)
+(* Écrit une chaîne sur stdout sans ajouter de saut de ligne.
+   - `value` : chaîne empruntée pendant l'écriture.
+
+   Produit un effet d'E/S sur stdout ; ne modifie pas la chaîne. *)
+fun print_raw (value : borrow string) : unit =
+    print_span (value, 0, string_length (value))
+
+(* Écrit une chaîne suivie d'un saut de ligne sur stdout.
+   - `value` : chaîne empruntée puis copiée pour ajouter `\n`.
+
+   Produit un effet d'E/S sur stdout ; ne modifie pas la chaîne d'entrée. *)
+fun print_line (value : borrow string) : unit =
+    val line = string.copy (value) ^ "\n"
+    in print_span (borrow line, 0, string_length (borrow line))
+    end
+
+(* Alias d'écriture brute sur stdout, sans saut de ligne.
+   - `value` : chaîne empruntée pendant l'écriture.
+
+   Produit un effet d'E/S ; ne modifie pas la chaîne. *)
+fun print (value : borrow string) : unit =
+    print_raw (value)
+
+(* Écrit directement sur le descripteur 2. Ouvrir `/dev/stderr` avec
+   `io.write_file` tronquait le fichier quand stderr est redirigé
+   (`2> log`) : chaque appel effaçait les lignes précédentes. Une erreur
+   d'écriture sur stderr n'a nulle part où être signalée, elle est ignorée.
+   - `value` : chaîne empruntée pendant l'écriture. *)
+fun internal_write_stderr (value : borrow string) : unit =
+    val handle = file.stderr ()
+    val data = bytes.from_string (value)
+    val _ = file.write_all (borrow handle, data)
+    val _ = file.close (handle)
+    in ()
+    end
+
+(* Écrit une chaîne sans saut de ligne sur stderr.
+   - `value` : chaîne empruntée pendant l'écriture.
+
+   Ajoute à la suite de ce que stderr contient déjà, même redirigé vers un
+   fichier ; ne modifie pas la chaîne d'entrée. *)
+fun eprint (value : borrow string) : unit =
+    internal_write_stderr (value)
+
+(* Écrit une chaîne suivie d'un saut de ligne sur stderr.
+   - `value` : chaîne empruntée puis copiée pour ajouter `\n`.
+
+   Ajoute à la suite de ce que stderr contient déjà, même redirigé vers un
+   fichier ; ne modifie pas la chaîne d'entrée. *)
+fun eprint_line (value : borrow string) : unit =
+    val line = string.copy (value) ^ "\n"
+    in internal_write_stderr (borrow line)
+    end
+
+(* Lit l'intégralité de l'entrée standard. Retourne le texte possédé ou l'erreur
+   produite par le builtin ; la lecture consomme les données disponibles sur stdin. *)
+fun read_all () : string result =
+    io.read_stdin ()
+
+(* Écrit une liste de chaînes sur stdout, une par ligne.
+   - `values` : liste Affine consommée dans l'ordre ; les chaînes sont empruntées
+     pour l'écriture puis abandonnées.
+
+   Produit une suite de lignes sur stdout ; la liste vide n'écrit rien. *)
+fun print_lines (values : string list) : unit =
+    case values of
+        Nil => ()
+      | Cons (line, rest) =>
+            val _ = print_line (borrow line)
+            in print_lines (rest)
+            end

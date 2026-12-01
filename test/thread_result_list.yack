@@ -1,0 +1,14 @@
+
+
+
+import yack/list
+import yack/thread
+
+fun make_list (u : unit) : int list = [1, 2, 3]
+
+fun main () =
+    let val t = thread.spawn (make_list)
+        val xs = thread.join (t)
+        val total = list.sum_int (&xs)
+    in print_int (total)
+    end

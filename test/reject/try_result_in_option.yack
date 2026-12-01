@@ -1,0 +1,8 @@
+fun parse (s : &string) : int result = Ok (1)
+
+fun find (s : &string) : int option =
+    let val n = parse (s)?
+    in Some (n)
+    end
+
+fun main () : unit = ()

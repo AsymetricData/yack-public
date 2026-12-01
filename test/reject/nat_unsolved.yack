@@ -1,0 +1,7 @@
+
+
+datatype ('a, #n) vec = Vec of 'a array
+
+fun f (v : (int, #n + #m) vec) : (int, 5) vec = v
+
+fun main () = ()

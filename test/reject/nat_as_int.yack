@@ -1,0 +1,7 @@
+
+
+datatype ('a, #n) vec = Vec of 'a array
+
+fun bad (v : (int, int) vec) : int = 0
+
+fun main () = ()

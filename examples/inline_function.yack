@@ -1,0 +1,9 @@
+import yack/list
+
+fun main () =
+    val values = Cons ((1, Cons ((2, Cons ((3, Nil))))))
+    val doubled = list.map (values, x => x * 2)
+    val kept = list.filter (doubled, x => x > 2)
+    val total = list.foldl (kept, 0, (acc, x) => acc + x)
+    in print_int (total)
+    end

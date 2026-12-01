@@ -1,0 +1,32 @@
+
+import yack/bool
+
+fun mark (label : string) : bool =
+    let val _ = print_string (label)
+    in
+        true
+    end
+
+fun main () =
+    let val a = false
+        val b = true
+        val c = false
+        val precedence = a || b && c
+        val grouped = (a || b) && c
+        val shortAnd = false && mark ("X")
+        val shortOr = true || mark ("Y")
+        val eagerAnd = true && mark ("A")
+        val eagerOr = false || mark ("O")
+        val aliasAnd = false andalso mark ("R")
+        val aliasOr = true orelse mark ("Q")
+        val aliasEager = false orelse true andalso mark ("P")
+        val comparisons = 1 < 2 && 3 >= 3 || 4 <> 4
+        val piped = b && true |> bool.not
+        val chained = b || false || false
+        val mixed = a && b || c && b
+        val parenthesized = (a || b) && (c || b) || a && b
+    in
+        print_string (
+            "${precedence}/${grouped}/${shortAnd}/${shortOr}/${eagerAnd}/${eagerOr}/${aliasAnd}/${aliasOr}/${aliasEager}/${comparisons}/${piped}/${chained}/${mixed}/${parenthesized}"
+        )
+    end

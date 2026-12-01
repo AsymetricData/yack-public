@@ -1,0 +1,35 @@
+
+
+
+
+
+
+
+
+
+fun read_name () : string =
+    string_copy (borrow "captured-call")
+
+fun make () : !(unit -> unit) =
+    let val s = read_name ()
+    in u => print_string (s)
+    end
+
+fun use () : !(unit -> unit) =
+    let val f = make ()
+    in f
+    end
+
+fun churn () : unit =
+    let val s = string_copy (borrow "XXXXXXXXXXXXX")
+    in print_string (s)
+    end
+
+fun main () =
+    let
+        val f = use ()
+        val c = churn ()
+        val z = print_int (1)
+    in
+        f (())
+    end

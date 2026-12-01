@@ -1,0 +1,31 @@
+
+
+
+
+
+fun relay (f : @(unit -> unit)) : unit =
+    let
+        val g : @(unit -> unit) = f
+    in
+        g (())
+    end
+
+fun via_relay () : unit =
+    let
+        val ap = relay
+    in
+        ap (u => print_string ("moved"))
+    end
+
+fun main () =
+    let
+        val name = string_copy (borrow "done")
+        val tag = 7
+        val finish : @(unit -> unit) = u => print_string (name)
+        val bump : @(int -> int) = n => n + tag
+        val done = finish (())
+        val moved = via_relay ()
+        val value = bump (1)
+    in
+        print_int (value)
+    end

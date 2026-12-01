@@ -1,0 +1,125 @@
+================================================================================
+Callable-once and at-most-once function types
+================================================================================
+
+fun once (f : !(unit -> int)) : int = f (())
+fun maybe (b : bool, f : @(unit -> unit)) : unit = if b then f (()) else ()
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter
+        (pattern
+          (variable_pattern
+            (identifier)))
+        (type
+          (consume_type
+            (parenthesized_type
+              (type
+                (function_type
+                  (primitive_type)
+                  (type
+                    (primitive_type)))))))))
+    (type
+      (primitive_type))
+    (expression
+      (postfix_expression
+        (primary_expression
+          (identifier))
+        (arguments
+          (expression
+            (postfix_expression
+              (primary_expression
+                (unit_expression))))))))
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter
+        (pattern
+          (variable_pattern
+            (identifier)))
+        (type
+          (primitive_type)))
+      (parameter
+        (pattern
+          (variable_pattern
+            (identifier)))
+        (type
+          (consume_type
+            (parenthesized_type
+              (type
+                (function_type
+                  (primitive_type)
+                  (type
+                    (primitive_type)))))))))
+    (type
+      (primitive_type))
+    (expression
+      (if_expression
+        (expression
+          (postfix_expression
+            (primary_expression
+              (identifier))))
+        (expression
+          (postfix_expression
+            (primary_expression
+              (identifier))
+            (arguments
+              (expression
+                (postfix_expression
+                  (primary_expression
+                    (unit_expression)))))))
+        (expression
+          (postfix_expression
+            (primary_expression
+              (unit_expression))))))))
+
+================================================================================
+Graded function types are atomic for postfix application
+================================================================================
+
+fun use (xs : @(unit -> unit) list, ys : !(int -> int) list) : int = 0
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameter_list
+      (parameter
+        (pattern
+          (variable_pattern
+            (identifier)))
+        (type
+          (consume_type
+            (parenthesized_type
+              (type
+                (function_type
+                  (primitive_type)
+                  (type
+                    (primitive_type))))))
+          (type_identifier
+            (identifier))))
+      (parameter
+        (pattern
+          (variable_pattern
+            (identifier)))
+        (type
+          (consume_type
+            (parenthesized_type
+              (type
+                (function_type
+                  (primitive_type)
+                  (type
+                    (primitive_type))))))
+          (type_identifier
+            (identifier)))))
+    (type
+      (primitive_type))
+    (expression
+      (postfix_expression
+        (primary_expression
+          (integer))))))

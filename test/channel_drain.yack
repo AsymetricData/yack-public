@@ -1,0 +1,28 @@
+
+
+import yack/channel
+
+fun send_all (tx : int channel.sender, i : int) : unit =
+    if i > 5 then channel.close_sender (tx)
+    else
+        let val _ = channel.send (&tx, i)
+        in send_all (tx, i + 1)
+        end
+
+fun drain_all (rx : int channel.receiver) : int list =
+    channel.drain (rx)
+
+fun render (values, acc : string) : string =
+    case values of
+        Nil => acc
+      | Cons (value, rest) => render (rest, acc ^ int_to_string (value))
+
+fun main () =
+    case channel.create (8) of
+        Error message => print_string (message)
+      | Ok (tx, rx) =>
+            let
+                val _ = send_all (tx, 1)
+                val values = drain_all (rx)
+            in print_string (render (values, ""))
+            end

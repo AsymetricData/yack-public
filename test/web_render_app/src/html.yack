@@ -1,0 +1,123 @@
+
+
+import web/Html
+import yack/io
+import yack/string
+
+fun say (message : string) : unit = io.print_line (borrow message)
+
+fun report (name : string, ok : bool) : unit =
+    if ok then say ("ok " ^ name) else say ("FAIL " ^ name)
+
+fun many_children (i : int, acc : Html.node list) : Html.node list =
+    if i < 0 then acc
+    else many_children (i - 1, Html.text ("ab") :: acc)
+
+fun children_case () : unit =
+    let val nodes = many_children (19999, [])
+        val rendered = Html.render (Html.div ([], nodes))
+        val expected = "<div>" ^ string.repeat (borrow "ab", 20000) ^ "</div>"
+        val length = string.length (borrow rendered)
+        val same = string.equals (borrow rendered, borrow expected)
+        val prefix = string.starts_with (borrow rendered, borrow "<div>")
+        val suffix = string.ends_with (borrow rendered, borrow "</div>")
+    in
+        report ("20000 children", same && prefix && suffix && length = 40011)
+    end
+
+fun many_attrs (i : int, acc : (string, string) list) : (string, string) list =
+    if i < 0 then acc
+    else many_attrs (i - 1, Html.attr ("k" ^ int_to_string (i), "v") :: acc)
+
+fun expected_attrs (i : int, pieces : string list) : string list =
+    if i >= 20000 then pieces
+    else
+        expected_attrs
+            (i + 1, "\"" :: "v" :: "=\"" :: int_to_string (i) :: " k" :: pieces)
+
+fun attrs_case () : unit =
+    let val attributes = many_attrs (19999, [])
+        val rendered = Html.render (Html.div (attributes, [Html.text ("x")]))
+        val expected =
+            "<div" ^
+            string.join (string.reverse_list (expected_attrs (0, [])), "") ^
+            ">x</div>"
+        val length = string.length (borrow rendered)
+        val same = string.equals (borrow rendered, borrow expected)
+        val prefix = string.starts_with (borrow rendered, borrow "<div k0=\"v\"")
+        val suffix = string.ends_with (borrow rendered, borrow " k19999=\"v\">x</div>")
+    in
+        report ("20000 attributes", same && prefix && suffix && length > 200000)
+    end
+
+fun nest (depth : int, inner : Html.node) : Html.node =
+    if depth <= 0 then inner
+    else nest (depth - 1, Html.span ([], [inner]))
+
+fun nested_case () : unit =
+    let val rendered = Html.render (nest (50, Html.text ("<x>")))
+        val expected =
+            string.repeat (borrow "<span>", 50) ^
+            "&lt;x&gt;" ^
+            string.repeat (borrow "</span>", 50)
+    in
+        report ("nested depth 50", string.equals (borrow rendered, borrow expected))
+    end
+
+fun escaping_case () : unit =
+    let
+
+
+        val mixed = "&alpha<beta>gamma\"delta'epsilon&&zeta<>\"'"
+        val expected_mixed =
+            "&amp;alpha&lt;beta&gt;gamma&quot;delta&#39;epsilon" ^
+            "&amp;&amp;zeta&lt;&gt;&quot;&#39;"
+        val all_first = "&<>\"'x"
+        val expected_all_first = "&amp;&lt;&gt;&quot;&#39;x"
+        val all_last = "x&<>\"'"
+        val expected_all_last = "x&amp;&lt;&gt;&quot;&#39;"
+        val empty = ""
+        val expected_empty = ""
+        val escaped_mixed = Html.escape (borrow mixed)
+        val escaped_all_first = Html.escape (borrow all_first)
+        val escaped_all_last = Html.escape (borrow all_last)
+        val escaped_empty = Html.escape (borrow empty)
+        val ok =
+            string.equals (borrow escaped_mixed, borrow expected_mixed) &&
+            string.equals (borrow escaped_all_first, borrow expected_all_first) &&
+            string.equals (borrow escaped_all_last, borrow expected_all_last) &&
+            string.equals (borrow escaped_empty, borrow expected_empty)
+    in
+        report ("escaping runs", ok)
+    end
+
+fun large_text_case () : unit =
+    let val block = string.repeat (borrow "0123456789abcdef", 131072)
+        val rendered = Html.render (Html.text (block))
+        val length = string.length (borrow rendered)
+    in
+        report ("2 MB text without specials", length = 2097152)
+    end
+
+fun wrappers () : unit =
+    let val attrs = Html.render_attrs ([Html.attr ("a&b", "x\"y")])
+        val attrs_ok = string.equals (borrow attrs, borrow " a&amp;b=\"x&quot;y\"")
+        val children = Html.render_children ([Html.text ("<"), Html.raw ("&raw&")])
+        val children_ok = string.equals (borrow children, borrow "&lt;&raw&")
+        val page = Html.render_page ("T&", Html.p ([], [Html.text ("hi")]))
+        val expected_page =
+            "<!DOCTYPE html><html><head><meta charset=\"utf-8\">" ^
+            "<title>T&amp;</title></head><body><p>hi</p></body></html>"
+        val page_ok = string.equals (borrow page, borrow expected_page)
+    in
+        report ("public wrappers unchanged", attrs_ok && children_ok && page_ok)
+    end
+
+fun main () =
+    let val _ = children_case ()
+        val _ = attrs_case ()
+        val _ = nested_case ()
+        val _ = escaping_case ()
+        val _ = large_text_case ()
+        val _ = wrappers ()
+    in () end

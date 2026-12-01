@@ -1,0 +1,7 @@
+fun clone (value : &int) : int =
+    101
+
+fun main () =
+    let val a = 1
+    in print_int (clone (&a))
+    end

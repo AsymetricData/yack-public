@@ -1,0 +1,26 @@
+import yack/string
+import yack/string_builder as B
+
+fun loop (k : int, b : B.builder, chunk : borrow string) : B.builder =
+    if k = 0 then b else loop (k - 1, B.write_string (b, chunk), chunk)
+
+fun main () =
+    let val b = B.create (4)
+        val b = B.write_string (b, borrow "hello")
+        val b = B.write_char (b, 32)
+        val b = B.write_int (b, 42)
+        val s = B.finish (b)
+        val _ = print_string (s)
+        val chunk = string.repeat (borrow "x", 64)
+        val b2 = B.create (1)
+        val b2 = loop (1000, b2, borrow chunk)
+        val s2 = B.finish (b2)
+        val _ = print_int (string.length (borrow s2))
+        val b3 = B.create (8)
+        val b3 = B.write_string (b3, borrow "reset")
+        val b3 = B.reset (b3)
+        val b3 = B.write_string (b3, borrow "ok")
+        val s3 = B.finish (b3)
+        val _ = print_string (s3)
+    in ()
+    end

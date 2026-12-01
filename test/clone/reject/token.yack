@@ -1,0 +1,6 @@
+fun main () =
+    let val token = new_token ()
+        val copy = clone (&token)
+        val _ = consume_token (copy)
+    in ()
+    end

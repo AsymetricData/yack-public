@@ -1,0 +1,13 @@
+
+
+
+import yack/thread
+
+fun main () =
+    let
+        val name = string_copy (borrow "payload")
+        val t = thread.spawn (u => print_string (name))
+        val _ = thread.join (t)
+    in
+        ()
+    end

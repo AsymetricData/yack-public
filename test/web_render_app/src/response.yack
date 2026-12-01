@@ -1,0 +1,107 @@
+
+
+
+import web/Response
+import yack/io
+import yack/string
+
+fun say (message : string) : unit = io.print_line (borrow message)
+
+fun report (name : string, ok : bool) : unit =
+    if ok then say ("ok " ^ name) else say ("FAIL " ^ name)
+
+fun injection () : unit =
+    let val response = Response.text ("secret")
+        val marked = Response.with_header (response, borrow "X-Ok", borrow "yes")
+        val bad = Response.with_header (marked, borrow "X-Bad", borrow "a\r\nX-Injected: 1")
+        val rendered = Response.render (bad)
+        val status_ok = string.starts_with (borrow rendered, borrow "HTTP/1.1 500")
+        val no_inject = string.contains (borrow rendered, borrow "X-Injected") = false
+        val no_ok = string.contains (borrow rendered, borrow "X-Ok") = false
+        val no_secret = string.contains (borrow rendered, borrow "secret") = false
+        val length_ok = string.contains (borrow rendered, borrow "Content-Length: 0\r\n")
+    in
+        report ("injected header -> empty 500",
+                status_ok && no_inject && no_ok && no_secret && length_ok)
+    end
+
+fun content_length () : unit =
+    let val response = Response.with_header (Response.text ("abc"), borrow "Content-Length", borrow "99")
+        val rendered = Response.render (response)
+        val count = string.count (borrow rendered, borrow "Content-Length: ")
+        val true_length = string.contains (borrow rendered, borrow "Content-Length: 3\r\n")
+        val body_ok = string.ends_with (borrow rendered, borrow "abc")
+    in
+        report ("one Content-Length with the true length",
+                count = 1 && true_length && body_ok)
+    end
+
+fun not_modified (date : borrow string) : unit =
+    let val response = Response.make (304, "text/plain", "should-not-be-sent")
+        val marked = Response.with_header (response, borrow "X-Ignored", borrow "nope")
+        val parts = Response.render_parts_with_date (marked, borrow "keep-alive", date)
+        val head = parts.0
+        val body = parts.1
+        val status_ok = string.starts_with (borrow head, borrow "HTTP/1.1 304 Not Modified")
+        val no_length = string.contains (borrow head, borrow "Content-Length") = false
+        val kept = string.contains (borrow head, borrow "X-Ignored: nope")
+    in
+        report ("304 has no body and no Content-Length",
+                status_ok && no_length && kept && string.length (borrow body) = 0)
+    end
+
+fun ordered_header (i : int) : string * string =
+    ("X-Order-" ^ int_to_string (i), "v" ^ int_to_string (i))
+
+fun with_ordered (i : int, response : Response.t) : Response.t =
+    if i < 0 then response
+    else
+        let val pair = ordered_header (i)
+        in with_ordered (i - 1, Response.with_header (response, borrow pair.0, borrow pair.1))
+        end
+
+fun check_order (head : borrow string, i : int, cursor : int) : bool =
+    if i >= 5000 then true
+    else
+        let val expected =
+                "X-Order-" ^ int_to_string (i) ^ ": v" ^ int_to_string (i) ^ "\r\n"
+            val found = string.index_of_from (head, borrow expected, cursor)
+        in
+            if found < cursor then false
+            else check_order (head, i + 1, found + string.length (borrow expected))
+        end
+
+fun many_headers (date : borrow string) : unit =
+    let val response = with_ordered (4999, Response.text ("ok"))
+        val parts = Response.render_parts_with_date (response, borrow "close", date)
+        val head = parts.0
+        val body = parts.1
+        val status_ok = string.starts_with (borrow head, borrow "HTTP/1.1 200 OK")
+        val order_ok = check_order (borrow head, 0, 0)
+        val length_ok = string.contains (borrow head, borrow "Content-Length: 2\r\n")
+        val connection_ok = string.ends_with (borrow head, borrow "Connection: close\r\n\r\n")
+    in
+        report ("5000 headers in order",
+                status_ok && order_ok && length_ok && connection_ok && body = "ok")
+    end
+
+fun connection_header (date : borrow string) : unit =
+    let val response = Response.with_header (Response.text ("bye"), borrow "connection", borrow " Close ")
+        val parts = Response.render_parts_with_date (response, borrow " CLOSE ", date)
+        val head = parts.0
+        val count = string.count (borrow head, borrow "Connection: ")
+        val close_ok = string.contains (borrow head, borrow "Connection: close\r\n")
+        val alive = Response.render_parts_with_date (Response.text ("x"), borrow "keep-alive", date)
+        val alive_ok = string.contains (borrow alive.0, borrow "Connection: keep-alive\r\n")
+    in
+        report ("trimmed/ci Connection: close wins", count = 1 && close_ok && alive_ok)
+    end
+
+fun main () =
+    let val date = "Thu, 01 Jan 1970 00:00:00 GMT"
+        val _ = injection ()
+        val _ = content_length ()
+        val _ = not_modified (borrow date)
+        val _ = many_headers (borrow date)
+        val _ = connection_header (borrow date)
+    in () end

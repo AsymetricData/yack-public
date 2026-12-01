@@ -1,0 +1,35 @@
+
+
+
+
+
+
+import yack/array
+
+
+
+
+fun drain (values : token option array, index : int, limit : int) :
+    token option array =
+    if index >= limit then values
+    else
+        case array.take (values, index) of
+            (values, None) => drain (values, index + 1, limit)
+          | (values, Some (value)) =>
+                let val _ = consume_token (value)
+                in drain (values, index + 1, limit)
+                end
+
+fun fill (values : token option array, remaining : int) :
+    token option array =
+    if remaining <= 0 then values
+    else
+        fill
+            (array.push (values, Some (new_token ())), remaining - 1)
+
+fun main () =
+    let val values = fill (array.new (), 4)
+        val values = drain (values, 0, 4)
+        val _ = array.free (values)
+    in print_string ("ok")
+    end

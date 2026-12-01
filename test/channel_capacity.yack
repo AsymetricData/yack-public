@@ -1,0 +1,49 @@
+
+
+import yack/channel
+import yack/thread
+
+fun producer (tx, n : int) : unit =
+    if n <= 0 then channel.close_sender (tx)
+    else
+        let val _ = channel.send (&tx, n)
+        in producer (tx, n - 1)
+        end
+
+fun consume (rx, acc : int) : int =
+    case channel.recv (rx) of
+        None => acc
+      | Some value => consume (rx, acc + value)
+
+fun check_one () : string =
+    case channel.create (1) of
+        Error message => message
+      | Ok (tx, rx) =>
+            let
+                val worker = thread.spawn (u => producer (tx, 3))
+                val total = consume (&rx, 0)
+                val _ = thread.join (worker)
+                val _ = channel.close_receiver (rx)
+            in int_to_string (total)
+            end
+
+fun main () =
+    let
+        val zero = case channel.create (0) of
+                       Ok (tx, rx) =>
+                           let val _ = channel.send (&tx, 0)
+                               val _ = channel.close_sender (tx)
+                               val _ = channel.close_receiver (rx)
+                           in "unexpected Ok"
+                           end
+                     | Error message => message
+        val negative = case channel.create (-1) of
+                           Ok (tx, rx) =>
+                               let val _ = channel.send (&tx, 0)
+                                   val _ = channel.close_sender (tx)
+                                   val _ = channel.close_receiver (rx)
+                               in "unexpected Ok"
+                               end
+                         | Error message => message
+    in print_string (zero ^ " | " ^ negative ^ " | " ^ check_one ())
+    end

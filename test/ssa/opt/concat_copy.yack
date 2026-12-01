@@ -1,0 +1,83 @@
+
+
+
+
+
+
+
+fun lit (x : &string) : string =
+    string_copy (x) ^ "lit"
+
+
+fun kept (x : &string) : string =
+    let val c = string_copy (x)
+        val n = string_length (borrow c)
+    in if n > 0 then c ^ "a" else c
+    end
+
+
+fun mid (x : &string) : string =
+    "head" ^ string_copy (x) ^ "tail"
+
+
+fun bound (x : &string) : string =
+    let val c = string_copy (x)
+    in c ^ "!"
+    end
+
+
+
+fun owned (x : string) : string =
+    string_copy (&x) ^ "!"
+
+
+
+fun forwarded (x : &string) : string =
+    string_copy (x) ^ ">"
+
+
+
+fun sibling (s : string) : string =
+    string_copy (&s) ^ s ^ "x"
+
+fun moved (s : string) : string =
+    let val c = string_copy (&s)
+    in (s ^ "x") ^ c
+    end
+
+
+
+fun localborrow (s : string) : string =
+    let val b = &s
+    in string_copy (b) ^ (s ^ "x")
+    end
+
+fun main () =
+    let val x = "hello"
+        val a = lit (&x)
+        val b = kept (&x)
+        val c = mid (&x)
+        val d = bound (&x)
+        val e = owned (string_copy (&x))
+        val f = forwarded (&a)
+        val g = sibling ("s")
+        val h = moved ("m")
+        val i = localborrow ("l")
+        val _ = print_string (a)
+        val _ = print_string (";")
+        val _ = print_string (b)
+        val _ = print_string (";")
+        val _ = print_string (c)
+        val _ = print_string (";")
+        val _ = print_string (d)
+        val _ = print_string (";")
+        val _ = print_string (e)
+        val _ = print_string (";")
+        val _ = print_string (f)
+        val _ = print_string (";")
+        val _ = print_string (g)
+        val _ = print_string (";")
+        val _ = print_string (h)
+        val _ = print_string (";")
+    in print_string (i)
+    end

@@ -1,0 +1,7 @@
+fun main () =
+    let val f : @(unit -> int) = u => 7
+        val copy = clone (&f)
+        val _ = copy (())
+        val _ = f (())
+    in ()
+    end

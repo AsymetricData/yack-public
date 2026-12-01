@@ -1,0 +1,14 @@
+
+
+fun count (values : 'a list) : int =
+    case values of
+        Nil => 0
+      | Cons (_, rest) => 1 + count (rest)
+
+fun use (t : token) : int =
+    count ([t])
+
+fun main () =
+    let val t = new_token ()
+    in print_int (use (t))
+    end

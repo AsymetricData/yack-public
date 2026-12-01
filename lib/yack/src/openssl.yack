@@ -1,0 +1,74 @@
+import yack/array
+import yack/bytes
+import yack/crypto
+import yack/string
+
+extern fun evp_sha256_raw () : int64 = "EVP_sha256" from "crypto"
+
+extern fun sha256_raw
+    (message : borrow string, message_length : int64,
+     output : &mut int8 array) : int64 = "SHA256" from "crypto"
+
+extern fun hmac_raw
+    (algorithm : int64, key : borrow string, key_length : int,
+     message : borrow string, message_length : int64,
+     output : &mut int8 array, digest_length : int64) : int64 = "HMAC" from "crypto"
+
+(* Longueur d'une empreinte SHA-256. *)
+fun digest_size () : int = 32
+
+(* Copie les `count` octets de `buffer` en chaîne possédée. *)
+fun take_digest (buffer : &int8 array, count : int) : string =
+    bytes.to_string_range (buffer, 0, count)
+
+(* SHA-256 de `message` : 32 octets bruts, ou `Error` si OpenSSL échoue. *)
+fun sha256 (message : &string) : string result =
+    val buffer : int8 array = array.make (0, digest_size ())
+    val result =
+        sha256_raw
+            ( message, int_to_int64 (string.length (message))
+            , &mut buffer )
+    in
+        if result = int_to_int64 (0) then
+            Error ("openssl.sha256: OpenSSL returned no digest")
+        else
+            Ok (take_digest (borrow buffer, digest_size ()))
+    end
+
+(* HMAC-SHA256 de `message` sous `key` : 32 octets bruts, ou `Error` si
+   OpenSSL échoue. Toute clé de 0 à 2 Gio est acceptée : OpenSSL la ramène
+   lui-même à la taille de bloc quand elle dépasse 64 octets. *)
+fun hmac_sha256 (key : &string, message : &string) : string result =
+    val algorithm = evp_sha256_raw ()
+    val buffer : int8 array = array.make (0, digest_size ())
+    val result =
+        hmac_raw
+            ( algorithm, key, string.length (key), message
+            , int_to_int64 (string.length (message)), &mut buffer
+            , int_to_int64 (0) )
+    in
+        if result = int_to_int64 (0) then
+            Error ("openssl.hmac_sha256: OpenSSL returned no digest")
+        else
+            Ok (take_digest (borrow buffer, digest_size ()))
+    end
+
+(* Vérifie un tag HMAC-SHA256 en temps constant, avec la même empreinte que
+   `hmac_sha256` (OpenSSL). La comparaison vient de `yack/string`.
+   - `key` : la clé secrète, de 0 à 2 Gio.
+   - `message` : le message authentifié.
+   - `tag` : le tag reçu, 32 octets pour une valeur correcte. *)
+fun hmac_sha256_verify (key : &string, message : &string, tag : &string) : bool result =
+    case hmac_sha256 (key, message) of
+        Error (error) => Error (error)
+      | Ok (digest) => Ok (string.eq_constant_time (borrow digest, tag))
+
+(* Même empreinte que `hmac_sha256`, encodée en base64url sans remplissage
+   (signature JWT HS256). L'encodage vient de `yack/crypto`, en Yack pur :
+   les deux modules produisent donc exactement les mêmes octets.
+   - `key` : la clé secrète, de 0 à 2 Gio.
+   - `message` : le message authentifié. *)
+fun hmac_sha256_base64url (key : &string, message : &string) : string result =
+    case hmac_sha256 (key, message) of
+        Error (error) => Error (error)
+      | Ok (digest) => Ok (crypto.base64url (borrow digest))

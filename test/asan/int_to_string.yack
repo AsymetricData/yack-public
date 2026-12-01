@@ -1,0 +1,15 @@
+import yack/string
+
+
+
+
+fun loop (index : int, size : int, acc : int) : int =
+    if index >= size then
+        acc
+    else
+        let val text = int_to_string (index)
+            val length = string_length (borrow text)
+        in loop (index + 1, size, acc + length)
+        end
+
+fun main () = print_int (loop (0, 50000, 0))

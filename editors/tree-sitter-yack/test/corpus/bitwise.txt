@@ -1,0 +1,73 @@
+==================
+Bitwise operators
+==================
+
+fun main () : int = a lsl 2 lor b land 3 lxor 4
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (type
+      (primitive_type))
+    (expression
+      (binary_expression
+        (expression
+          (binary_expression
+            (expression
+              (postfix_expression
+                (primary_expression
+                  (identifier))))
+            (expression
+              (postfix_expression
+                (primary_expression
+                  (integer))))))
+        (expression
+          (binary_expression
+            (expression
+              (binary_expression
+                (expression
+                  (postfix_expression
+                    (primary_expression
+                      (identifier))))
+                (expression
+                  (postfix_expression
+                    (primary_expression
+                      (integer))))))
+            (expression
+              (postfix_expression
+                (primary_expression
+                  (integer))))))))))
+
+==================
+Shift binds looser than addition
+==================
+
+fun main () : int = 1 + 2 lsl 3
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameter_list)
+    (type
+      (primitive_type))
+    (expression
+      (binary_expression
+        (expression
+          (binary_expression
+            (expression
+              (postfix_expression
+                (primary_expression
+                  (integer))))
+            (expression
+              (postfix_expression
+                (primary_expression
+                  (integer))))))
+        (expression
+          (postfix_expression
+            (primary_expression
+              (integer))))))))

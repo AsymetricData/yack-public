@@ -1,0 +1,14 @@
+
+datatype ('a, #n) vec = Vec of 'a array
+
+fun concat (a : (int, #n) vec, b : (int, #m) vec) : (int, #n + #m) vec =
+    case (a, b) of (Vec _, Vec values) => Vec (values)
+
+fun main () =
+    let
+        val a : (int, 2) vec = Vec (array_make (0, 2))
+        val b : (int, 3) vec = Vec (array_make (0, 3))
+        val c : (int, 5) vec = concat (a, b)
+        val _ = case c of Vec values => array_length (values)
+    in print_int (0)
+    end

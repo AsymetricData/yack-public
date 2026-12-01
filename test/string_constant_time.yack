@@ -1,0 +1,19 @@
+
+
+import yack/string
+
+fun show (label : string, value : bool) : unit =
+    print_string (label ^ "=" ^ (if value then "1" else "0"))
+
+fun main () =
+    let val text = "abcdef"
+        val empty = ""
+        val _ = show ("same", string.eq_constant_time (borrow text, borrow "abcdef"))
+        val _ = show ("first", string.eq_constant_time (borrow text, borrow "xbcdef"))
+        val _ = show ("last", string.eq_constant_time (borrow text, borrow "abcdeX"))
+        val _ = show ("prefix", string.eq_constant_time (borrow text, borrow "abcde"))
+        val _ = show ("longer", string.eq_constant_time (borrow text, borrow "abcdefg"))
+        val _ = show ("empty", string.eq_constant_time (borrow empty, borrow empty))
+    in
+        show ("empty-one", string.eq_constant_time (borrow empty, borrow "a"))
+    end

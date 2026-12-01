@@ -1,0 +1,30 @@
+
+
+import yack/map
+import yack/string
+
+fun main () =
+    let val m = map.set (map.new (), "a", 1)
+        val m = map.set (m, "b", 2)
+        val has_a = map.has (borrow m, &"a")
+        val has_z = map.has (borrow m, &"z")
+        val found = map.find_copy (borrow m, &"b")
+    in
+        let val first = if has_a then "true" else "false"
+            val second = if has_z then "true" else "false"
+            val third =
+                case found of
+                    Some value => int_to_string (value)
+                  | None => "none"
+            val fourth =
+                case map.find_copy (borrow m, &"z") of
+                    Some value =>
+                        let val ignored = value
+                        in
+                            "some"
+                        end
+                  | None => "none"
+        in
+            print_string (first ^ "/" ^ second ^ "/" ^ third ^ "/" ^ fourth)
+        end
+    end

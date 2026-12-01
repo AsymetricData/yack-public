@@ -1,0 +1,10 @@
+
+
+
+
+datatype holder = Hold of string
+
+fun label (n : int) : string = int_to_string (n)
+fun wrap (n : int) : holder = Hold (label (n))
+fun main () =
+    case wrap (12345) of Hold (s) => print_string (s)

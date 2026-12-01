@@ -1,0 +1,10 @@
+
+
+datatype ('a, #n) vec = Vec of 'a array
+
+fun bad (a : (float, 3) vec) : (float, 4) vec = a
+
+fun main () =
+    let val a = Vec (array_make (1.0, 3))
+    in case bad (a) of Vec _ => ()
+    end

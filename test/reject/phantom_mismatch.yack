@@ -1,0 +1,17 @@
+
+
+datatype meters = Meters
+datatype feet = Feet
+datatype 'u length = Length of float
+
+fun add (a : meters length, b : meters length) : meters length =
+    case (a, b) of
+        (Length x, Length y) => Length (x + y)
+
+fun main () =
+    let
+        val meters : meters length = Length (1.5)
+        val feet : feet length = Length (2.0)
+        val total = add (meters, feet)
+    in case total of Length value => print_string (float_to_string (value))
+    end

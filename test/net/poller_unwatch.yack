@@ -1,0 +1,52 @@
+
+
+
+import net/Net
+
+fun fail (message : string) : unit =
+    let val _ = print_string (message)
+    in os.exit (1) end
+
+fun close_all
+    (poller : Net.poller, peer : Net.stream, client : Net.stream,
+     listener : Net.listener) : unit =
+    let val _ = Net.poller_close (poller)
+        val _ = Net.close (peer)
+        val _ = Net.close (client)
+    in Net.close_listener (listener) end
+
+fun main () =
+    case Net.listen (0) of
+        Error (message) => fail (message)
+      | Ok (listener) =>
+            let val port = Net.local_port (borrow listener)
+            in
+                case Net.connect_loopback (port) of
+                    Error (message) =>
+                        let val _ = Net.close_listener (listener)
+                        in fail (message) end
+                  | Ok (client) =>
+                        case Net.accept (borrow listener) of
+                            Error (message) =>
+                                let val _ = Net.close (client)
+                                    val _ = Net.close_listener (listener)
+                                in fail (message) end
+                          | Ok (peer) =>
+                                case Net.poller_create () of
+                                    Error (message) =>
+                                        let val _ = Net.close (peer)
+                                            val _ = Net.close (client)
+                                            val _ = Net.close_listener (listener)
+                                        in fail (message) end
+                                  | Ok (poller) =>
+                                        let val removed =
+                                                Net.unwatch (borrow poller, borrow peer)
+                                            val _ =
+                                                close_all (poller, peer, client, listener)
+                                        in
+                                            case removed of
+                                                Ok (_) =>
+                                                    fail ("unwatch without watch accepted")
+                                              | Error (_) => print_string ("ok")
+                                        end
+            end

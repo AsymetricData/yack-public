@@ -1,0 +1,15 @@
+
+
+import yack/string
+
+fun loop (n : int, acc : int) : int =
+    if n = 0 then acc
+    else
+        let
+            val text = "a\"b\\c\nd\te\rf\0g$h\${i}"
+            val quoted = string.quote (&text)
+        in
+            loop (n - 1, acc + string.length (&quoted))
+        end
+
+fun main () = print_int (loop (10000, 0))

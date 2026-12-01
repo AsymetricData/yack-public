@@ -1,0 +1,25 @@
+
+
+
+
+
+
+fun build (n : int, acc : int list) : int list =
+    if n <= 0 then acc else build (n - 1, n :: acc)
+
+fun total (xs : int list, acc : int64) : int64 =
+    case xs of
+      [] => acc
+    | x :: rest => total (rest, acc + int_to_int64 (x))
+
+fun round (n : int) : int64 =
+    let val xs = build (n, [])
+    in total (xs, 0)
+    end
+
+fun rounds (k : int, n : int, acc : int64) : int64 =
+    if k <= 0 then acc
+    else rounds (k - 1, n, acc + round (n))
+
+fun main () =
+    print_int64 (rounds (8, 2500000, 0))
